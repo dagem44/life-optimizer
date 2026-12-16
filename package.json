@@ -1,0 +1,13 @@
+{
+  "name": "life-optimizer",
+  "private": true,
+  "type": "module",
+  "workspaces": ["frontend", "infra"],
+  "scripts": {
+    "dev": "npm run dev -w frontend",
+    "build": "npm run build -w frontend",
+    "test": "npm test -w infra && npm test -w frontend",
+    "typecheck": "npm run typecheck -w infra && npm run typecheck -w frontend",
+    "deploy": "npm run deploy -w infra"
+  }
+}

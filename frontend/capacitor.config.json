@@ -1,0 +1,6 @@
+{
+  "appId": "app.lifeoptimizer.ios",
+  "appName": "Life Optimizer",
+  "webDir": "dist",
+  "ios": { "contentInset": "never", "backgroundColor": "#041a24" }
+}

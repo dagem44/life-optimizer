@@ -1,0 +1,74 @@
+import { useEffect, useRef, useState } from "react";
+import { lamp as lampOf } from "../../../shared/lights.ts";
+import { matters, progress } from "../../../shared/world.ts";
+import { Aurora } from "../components/Aurora.tsx";
+import { Icon } from "../components/Icon.tsx";
+import { LightRow, LightsSheet } from "../components/Lights.tsx";
+import { ShinyText } from "../components/ShinyText.tsx";
+import { useDay } from "../data/DayContext.tsx";
+import { useShell } from "../shell.tsx";
+import { NowCard } from "./NowCard.tsx";
+import { makeRoom, type Spot } from "./scene.ts";
+import { Tv } from "./Tv.tsx";
+
+export function Room({ active, go }: { active: boolean; go: (page: string) => void }) {
+  const { day } = useDay();
+  const { capture } = useShell();
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const labels = useRef<Partial<Record<Spot, HTMLButtonElement | null>>>({});
+  const room = useRef<ReturnType<typeof makeRoom> | null>(null);
+  const [flat, setFlat] = useState(false);
+  const [tv, setTv] = useState(false);
+  const [lit, setLit] = useState(false);
+  const { level, next } = progress(day.missions);
+  const lamp = lampOf(day).level ?? 0;
+
+  useEffect(() => {
+    try {
+      room.current = makeRoom(canvas.current!, (spot, x, y) => {
+        const el = labels.current[spot];
+        if (!el) return;
+        const w = el.offsetWidth, full = canvas.current?.clientWidth ?? 0;
+        el.style.transform = `translate(${Math.max(8, Math.min(x - w / 2, full - w - 8))}px, ${y - el.offsetHeight / 2}px)`;
+      });
+      return () => (room.current?.destroy(), void (room.current = null));
+    } catch {
+      setFlat(true);
+    }
+  }, []);
+  useEffect(() => room.current?.setActive(active), [active]);
+  useEffect(() => {
+    room.current?.mood({ lamp, hour: new Date().getHours(), books: day.insights.filter(matters).length, trophies: new Set(day.world.visits.map((v) => v.name)).size });
+  }, [lamp, day.insights, day.world.visits, active]);
+
+  const spots: [Spot, string, () => void][] = [
+    ["people", "People", () => go("you")], ["food", "Food", () => go("food")], ["bed", "Debrief", () => go("debrief")],
+    ["tv", "TV", () => setTv(true)], ["weights", "Body", () => go("body")], ["shelf", "Reading", () => go("mentality")],
+  ];
+
+  return (
+    <div className="room">
+      <h1 className="sr-only">Room</h1>
+      <Aurora colors={["#1fb5a5", "#ff5d73", "#ffb347"]} opacity={0.14} speed={0.5} />
+      <canvas ref={canvas} aria-hidden="true" />
+      <div className={flat ? "spots flat" : "spots"}>
+        {spots.map(([spot, name, act]) => (
+          <button key={spot} ref={(el) => void (labels.current[spot] = el)} className="spot" onClick={act}>{name}</button>
+        ))}
+      </div>
+      <div className="level glass" aria-label={`Level ${level}`}>
+        <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
+          <circle cx="24" cy="24" r="20" className="track-ring" />
+          <circle cx="24" cy="24" r="20" className="fill-ring" pathLength={1} strokeDasharray={`${Math.max(0.001, next)} 1`} transform="rotate(-90 24 24)" />
+          <text x="24" y="29" textAnchor="middle">{level}</text>
+        </svg>
+        <ShinyText speed={4}>{`Level ${level}`}</ShinyText>
+      </div>
+      <button className="glass round write" onClick={capture} aria-label="Write something down"><Icon name="pen" /></button>
+      <LightRow onOpen={() => setLit(true)} />
+      <NowCard onWorld={() => go("world")} />
+      {lit && <LightsSheet go={go} onClose={() => setLit(false)} />}
+      {tv && <Tv onClose={() => setTv(false)} />}
+    </div>
+  );
+}

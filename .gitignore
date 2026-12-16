@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+cdk.out/
+
+# Secrets and local config — NEVER commit these
+.env
+.env.local
+.env.*.local
+infra/config.local.json
+cdk-outputs.json
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+*.log
+.vscode/settings.json
+
+# TypeScript build info (regenerated, not needed in git)
+*.tsbuildinfo
+
+# Personal: the prepared account, and the notes this was built from. The repo is public.
+private/
+CONTINUE-BUILD.md
+KIRO-HANDOFF.md
+claude-code-handoff.md
+v2-brief.md
+market-reverse-engineering.md
+docs/
+.claude/
+
+# Test output
+test-results/
+playwright-report/
+
+# iPhone build output
+frontend/ios/App/build/
+screen.png

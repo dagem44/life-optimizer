@@ -1,0 +1,115 @@
+/* Quests, lights, focus and capture: the parts that turn a day into something you play. */
+
+/* What a dot is, before he taps it */
+.place-hover-card {
+  position: absolute; z-index: 5; left: 50%; translate: -50% 0; bottom: calc(6.5rem + env(safe-area-inset-bottom));
+  width: min(25rem, 100vw - 1.5rem); display: grid; gap: 0.5rem; padding: 1.125rem 1.25rem 1.25rem; border-radius: 28px 28px 28px 8px;
+  background: linear-gradient(160deg, color-mix(in oklab, var(--c) 26%, #0b303d), #08262f 75%); border-color: color-mix(in oklab, var(--c) 50%, transparent);
+  animation: surface 0.3s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.phc-name { font-weight: 500; color: var(--muted); margin-top: -0.375rem; }
+.phc-title { font: 600 1.125rem/1.3 var(--display); letter-spacing: -0.02em; text-wrap: balance; }
+.phc-why { color: var(--muted); font-size: 0.9375rem; }
+
+/* A quest: plain facts, what to do, and the part small enough for now */
+.chips-line { list-style: none; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.9375rem; color: var(--muted); }
+.quest { display: grid; gap: 0.75rem; animation: surface 0.4s; }
+.mission .at { margin-top: -0.875rem; }
+.do-this { display: grid; gap: 0.25rem; }
+.first-step { display: flex; gap: 0.625rem; align-items: baseline; }
+.first-step span { flex: none; padding: 0 0.5rem; border-radius: 999px; background: var(--now); color: var(--on-now); font-size: 0.875rem; font-weight: 600; }
+
+/* Room */
+.now-card h2 { font-size: 1.25rem; text-wrap: balance; }
+.sun { font-size: 0.875rem; color: var(--muted); margin-top: 0.25rem; }
+.round { width: 2.75rem; height: 2.75rem; display: grid; place-items: center; padding: 0; border-radius: 50%; }
+.write { position: absolute; top: max(1rem, env(safe-area-inset-top)); right: 1rem; width: 3.5rem; height: 3.5rem; }
+
+/* The four lights: how full and how bright is the whole message */
+.lights { position: absolute; top: calc(max(1rem, env(safe-area-inset-top)) + 4.25rem); left: 1rem; display: flex; gap: 0.25rem; padding: 0.625rem 0.5rem 0.375rem; border-radius: 24px 24px 24px 8px; transition: transform 0.35s var(--spring); }
+.lights:active { transform: scale(0.96); }
+.vial { display: grid; justify-items: center; align-content: start; gap: 0.25rem; width: 3.25rem; }
+.vial em { font: 500 0.75rem/1.3 "Onest Variable", sans-serif; color: var(--muted); }
+.vial i { position: relative; display: block; width: 1.375rem; height: 1.875rem; overflow: hidden; border-radius: 45% 45% 50% 50% / 30% 30% 60% 60%; border: 1.5px solid color-mix(in oklab, var(--c) 65%, transparent); background: rgb(2 18 26 / 0.6); box-shadow: 0 0 calc(var(--fill) * 18px) var(--c); }
+.vial i::after { content: ""; position: absolute; top: calc((1 - var(--fill)) * 100%); inset-inline: -40%; bottom: -10%; border-radius: 42% 38% 0 0; background: linear-gradient(color-mix(in oklab, var(--c), white 25%), var(--c)); transition: top 1s var(--spring); animation: slosh 5s ease-in-out infinite alternate; }
+@keyframes slosh { from { transform: translateX(-8%) rotate(-3deg); } to { transform: translateX(8%) rotate(3deg); } }
+.vial.unknown i { border-style: dashed; }
+.vial.unknown i::after { display: none; }
+.vial.big i { width: 2.75rem; height: 3.75rem; }
+.light-list { list-style: none; display: grid; gap: 1.75rem; }
+.light-list > li { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr); gap: 1rem; }
+.light-list > li > div { display: grid; gap: 0.5rem; justify-items: start; }
+.light-list h3 { font: 600 1.125rem var(--display); letter-spacing: -0.02em; }
+.light-list h3 span { color: var(--c); font: 600 1rem "Onest Variable", sans-serif; letter-spacing: 0; margin-left: 0.25rem; }
+.light-list ul { padding-left: 1.125rem; color: var(--muted); font-size: 0.9375rem; }
+.light-list .quiet { text-align: left; }
+.battery { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.battery button { display: inline-flex; align-items: center; gap: 0.625rem; min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--field); border-radius: 999px; transition: transform 0.35s var(--spring), background 0.2s; }
+.battery button:active { transform: scale(0.94); }
+.battery button[aria-pressed="true"] { background: #63c7ff; border-color: #63c7ff; color: #06202a; }
+.battery span { display: inline-flex; gap: 2px; }
+.battery i { width: 5px; height: 14px; border-radius: 2px; background: currentColor; opacity: 0.25; }
+.battery i.on { opacity: 1; }
+
+/* Focus: time as a shape that shrinks */
+.focus { background: radial-gradient(80% 60% at 50% 40%, #3a2a17, #0a1d27); }
+.focus .sheet-body { justify-items: center; text-align: center; }
+.focus .sheet-body > header { width: 100%; margin-bottom: -3.25rem; }
+.disc { position: relative; display: grid; place-items: center; width: min(15rem, 60vw); aspect-ratio: 1; }
+.disc svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.disc-back { fill: rgb(255 179 71 / 0.08); stroke: rgb(255 179 71 / 0.35); stroke-width: 1; }
+.disc-left { fill: none; stroke: var(--now); stroke-width: 46; }
+.disc p { position: relative; display: grid; padding: 0.375rem 1rem; border-radius: 999px; background: rgb(10 29 39 / 0.88); line-height: 1.3; }
+.disc strong { font: 700 1.375rem/1.2 var(--display); letter-spacing: -0.03em; }
+.disc span { font-size: 0.875rem; color: var(--muted); }
+.center { text-align: center; justify-content: center; justify-self: center; }
+.sparks { position: fixed; inset: 0; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: none; overflow: hidden; pointer-events: none; }
+.sparks i { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50% 50% 50% 10%; }
+
+/* Day: the path, not the wall */
+.quests time small { display: block; font: 400 0.875rem/1.4 "Onest Variable", sans-serif; color: var(--muted); }
+.quests .start { margin: 0 0 0.875rem 3.25rem; }
+.quests .now > div { background: var(--surface); border-radius: 24px 24px 24px 8px; }
+.quests .now > div label { background: none; }
+.quests .now label::after { display: none; }
+
+details.notice { display: block; }
+details.notice > summary { padding: 0; color: var(--ink); font-weight: 600; }
+details.notice[open] > summary { margin-bottom: 0.75rem; }
+details.notice > .primary { margin-top: 1rem; }
+
+/* Food */
+.again { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.again button { display: grid; text-align: left; padding: 0.5rem 1rem; min-height: 2.75rem; max-width: 100%; border-radius: 18px 18px 18px 6px; background: rgb(95 240 208 / 0.14); line-height: 1.3; transition: transform 0.35s var(--spring); }
+.again button:active { transform: scale(0.95); }
+.again span { font-weight: 400; font-size: 0.875rem; color: var(--muted); }
+.found { list-style: none; display: grid; }
+.found li { border-bottom: 1px solid var(--line); }
+.found button { display: grid; width: 100%; text-align: left; padding: 0.75rem 0; border-radius: 0; font-weight: 400; }
+.found strong { font-weight: 600; }
+.found span { color: var(--muted); font-size: 0.9375rem; }
+
+.wheel-sheet .push { text-align: center; }
+.wheel-sheet .push .chips { justify-content: center; }
+.wheel-sheet .push legend { margin-inline: auto; }
+
+/* The way in */
+.account-choose { text-align: center; justify-items: center; }
+.account-choose h1 { font-size: 2rem; text-wrap: balance; }
+.gate-light { width: 7rem; height: 7rem; margin: 1rem; border-radius: 48% 52% 55% 45% / 52% 46% 54% 48%; background: radial-gradient(circle at 32% 26%, #f4fffb 0 5%, transparent 24%), conic-gradient(from 20deg, #5ff0d0, #1b8f9a, #ff5d73, #ffb347, #5ff0d0); box-shadow: 0 0 80px -10px rgb(95 240 208 / 0.7); animation: morph 9s ease-in-out infinite alternate; }
+.sign-in > .link { justify-self: center; color: var(--ink); }
+
+/* Talk, when there is more or less brain than usual */
+.tier-note { font-size: 0.875rem; color: var(--muted); text-align: center; }
+.talk-foot { display: grid; gap: 0.5rem; }
+.connect { font-size: 0.9375rem; color: var(--muted); }
+.connect summary { text-align: center; padding: 0.25rem 0; min-height: 2.75rem; align-content: center; }
+.connect[open] { padding: 0 0.75rem 0.75rem; max-height: 40dvh; overflow: auto; }
+.connect code { display: block; margin: 0.5rem 0; padding: 0.625rem 0.75rem; border-radius: 12px; background: rgb(2 18 26 / 0.6); color: var(--ink); font-size: 0.8125rem; overflow-wrap: anywhere; user-select: all; }
+
+@media (max-height: 43rem) { .now-card .sun { display: none; } .now-card p.first-step { display: flex; } .light-list { gap: 1.25rem; } }
+@media (prefers-reduced-motion: reduce) { .vial i::after, .gate-light, .quest, .place-hover-card { animation: none; } }
+
+/* Pins move with the map. They stay under the controls, or one could cover the button being pressed. */
+.city { isolation: isolate; z-index: 0; }
+.world-top, .world > .cards { z-index: 2; }

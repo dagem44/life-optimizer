@@ -1,0 +1,202 @@
+// One turn of conversation, and what it leaves behind.
+import { basicNotice, basicReply, nextMove, observe, sectionOf } from "../../../shared/basic.ts";
+import {
+  applyEdits, asksWho, extractMemoryPrompt, extractMemorySchema, memoryBlock, mergeFacts, overlap, plainFacts, readExtraction, recall, retrieve, strangers, withAsked,
+} from "../../../shared/memory.ts";
+import {
+  cleanQuery, exampleLines, keepPromises, lookupPrompt, lookupSchema, mightNeedLookup, noticePrompt, oneQuestion, noticeSchema, rateReply, readNoticed, talkPrompt, unbacked, unparroted, withoutSentences,
+  type ModelMessage, type Source,
+} from "../../../shared/mind.ts";
+import type { DayState, Insight, Item, Memory, Mission, Person, Talk } from "../../../shared/schema.ts";
+import { allSections, growMission, learn, slug } from "../../../shared/world.ts";
+import { askJson, readPage, searchWeb, streamReply, type Tier } from "./bridge.ts";
+
+type Message = Talk["messages"][number];
+
+const privateNames = (day: DayState) => [day.profile?.name ?? "", ...day.people.map((p) => p.name)];
+
+/** Looks things up when the message needs facts. Returns what it searched for, so it can be shown. */
+async function lookUp(text: string, day: DayState, onSearch: (what: string) => void, signal: AbortSignal): Promise<{ searched?: string; sources: Source[] }> {
+  const link = /https?:\/\/[^\s<>"]+/.exec(text)?.[0];
+  if (link) {
+    onSearch(new URL(link).hostname);
+    const page = await readPage(link).catch(() => null);
+    return { searched: link.slice(0, 300), sources: page ? [{ title: page.title, url: link, text: page.text }] : [] };
+  }
+  if (!mightNeedLookup(text)) return { sources: [] };
+  const raw = await askJson([{ role: "system", content: lookupPrompt }, { role: "user", content: text }], lookupSchema, signal, "fast");
+  let plan: { needs_facts?: boolean; query?: string } = {};
+  try { plan = JSON.parse(raw); } catch { /* answer without looking anything up */ }
+  const query = cleanQuery(plan.query ?? "", privateNames(day));
+  if (!plan.needs_facts || query.length < 3) return { sources: [] };
+  onSearch(query);
+  const found = await searchWeb(query).catch(() => ({ results: [] }));
+  return { searched: query, sources: found.results.slice(0, 3) };
+}
+
+export interface Reply {
+  message: Message;
+  /** Names it asked about this time, so it never asks again. */
+  asked: string[];
+}
+
+export async function reply(
+  day: DayState, history: Message[], topic: string | undefined,
+  on: { search: (what: string) => void; text: (soFar: string) => void }, signal: AbortSignal, tier: Tier,
+): Promise<Reply> {
+  const last = history.at(-1)!.text;
+  const question = history.findLast((m) => m.role === "ai")?.text;
+  // What can be known from the words alone is known before answering, not after.
+  const plain = plainFacts(last, question, day.people, day.date, () => crypto.randomUUID());
+  const people = [...day.people.filter((p) => !plain.people.some((x) => x.id === p.id)), ...plain.people];
+  const memory: Memory = { ...day.memory, facts: mergeFacts(day.memory.facts, plain.facts, day.date) };
+  const unknown = strangers(last, people, memory).slice(0, 1);
+
+  const told = unknown.length && observe(last, []);
+  // A new name plus something they clearly did together needs no model: say it, then ask who that is.
+  const remembered = told ? `${told} Who's ${unknown[0]} to you?` : unknown.length ? null : recall(last, memory, people) ?? nextMove(last, day);
+  if (remembered) return { message: { role: "ai", text: remembered }, asked: people.filter((p) => asksWho(remembered, p.name)).map((p) => p.name) };
+
+  if (tier === "basic") {
+    const text = basicReply(last, { ...day, memory, people: day.people }, history.slice(0, -1), unknown);
+    return { message: { role: "ai", text }, asked: unknown };
+  }
+
+  const unread = history.slice(-3);
+  const { searched, sources } = await lookUp(last, day, on.search, signal);
+  const messages: ModelMessage[] = [
+    {
+      role: "system",
+      content: talkPrompt({
+        name: day.profile?.name ?? "", insights: day.insights, people, topic, sources, said: last, strangers: unknown,
+        recent: people.map((p) => p.name).filter((n) => unread.some((m) => m.text.includes(n))),
+        memory: memoryBlock(memory, retrieve(memory, last, day.date), day.date),
+        now: new Date().toLocaleString("en-US", { weekday: "long", hour: "numeric", minute: "2-digit" }),
+      }) + (searched && !sources.length ? "\n\nYou tried to look this up but found nothing. Say so, and don't guess facts." : ""),
+    },
+    ...history.slice(-12).map((m): ModelMessage => ({ role: m.role === "me" ? "user" : "assistant", content: m.text })),
+  ];
+  const placed = people.map((p) => p.name).filter((n) => !unknown.includes(n));
+  const earlier = [...exampleLines, ...history.filter((m) => m.role === "ai").map((m) => m.text)];
+  const instead = sources.length ? "" : observe(last, earlier);
+  const finish = (t: string) => keepPromises(unparroted(oneQuestion(t), last, instead), unknown, placed);
+  const known = [...history.filter((m) => m.role === "me").map((m) => m.text), ...people.map((p) => `${p.name} ${p.intro ?? ""} ${p.goingOn.map((g) => g.text).join(" ")}`), ...memory.facts.map((f) => `${f.subject} ${f.object}`), ...sources.map((s) => s.text), day.profile?.name ?? ""];
+  const rate = (t: string) => rateReply(t, last, earlier, known);
+  // Only a plain Fast reply can be shown as it is written. The rest are checked first.
+  const quiet = () => on.text("");
+  const show = searched || tier === "smart" ? quiet : (t: string) => on.text(oneQuestion(t));
+  let text = finish(await streamReply(messages, show, signal, tier));
+  // Small models have good days and bad days within one minute. Smart writes a few and keeps the best;
+  // Fast only tries again when the first one is clearly off.
+  const tries = sources.length ? 0 : tier === "smart" ? 3 : tier === "fast" && rate(text) < 9 ? 3 : 0;
+  for (let i = 0; i < tries && rate(text) < 11.4; i++) {
+    const other = finish(await streamReply(messages, quiet, signal, tier));
+    if (rate(other) > rate(text)) text = other;
+  }
+  const backing = sources.map((s) => `${s.title} ${s.text}`);
+  const said = [...history.filter((m) => m.role === "me").map((m) => m.text), ...memory.facts.map((f) => f.object)];
+  let invented = unbacked(text, backing, said);
+  if (invented.length) {
+    text = finish(await streamReply([
+      ...messages, { role: "assistant", content: text },
+      { role: "user", content: `(Note from the app: nothing backs up ${invented.join(", ")}. Answer my last message again without it${sources.length ? ", using only dates and numbers that are in the lookup" : ""}. Don't mention this note.)` },
+    ], quiet, signal, tier));
+    invented = unbacked(text, backing, said);
+    if (invented.length) text = withoutSentences(text, invented) || "I couldn't find an answer I trust. The pages I looked at are below.";
+  }
+  if (!text) throw new Error("The AI didn't answer");
+  return {
+    asked: unknown,
+    message: {
+      role: "ai", text: text.slice(0, 4000),
+      ...(searched ? { searched } : {}),
+      ...(sources.length ? { sources: sources.map((s) => ({ title: s.title.slice(0, 300), url: s.url.slice(0, 1000) })) } : {}),
+    },
+  };
+}
+
+export interface Growth {
+  items: Item[];
+  missions: Mission[];
+  insights: Insight[];
+  people: string[];
+}
+
+/** Everything one message teaches: facts, notes, people, beliefs and missions. Only his words count as evidence. */
+export async function remember(day: DayState, said: string, question: string | undefined, asked: string[], tier: Tier, signal?: AbortSignal): Promise<Growth> {
+  const newId = () => crypto.randomUUID();
+  const plain = plainFacts(said, question, day.people, day.date, newId);
+  const worth = said.trim().split(/\s+/).length >= 4;
+  const model = tier === "basic" ? null : tier;
+
+  // One at a time: a small computer answers two questions at once slower than one after the other.
+  const extracted = model && worth
+    ? await askJson([{ role: "system", content: extractMemoryPrompt(day.memory) }, { role: "user", content: said.slice(0, 2000) }], extractMemorySchema, signal, model)
+        .then((raw) => readExtraction(raw, said, day.date, newId), (e) => { if (signal?.aborted) throw e; return { facts: [], edits: [] }; })
+    : { facts: [], edits: [] };
+  // His plain words win over the model's reading of them.
+  const guessed = extracted.facts.filter((f) => !plain.facts.some((p) =>
+    (p.subject.toLowerCase() === f.subject.toLowerCase() && (p.predicate === f.predicate || overlap(`${f.predicate} ${f.object}`, p.object) >= 0.6)) ||
+    (f.subject === "user" && (f.object.toLowerCase() === p.subject.toLowerCase() || overlap(`${f.predicate} ${f.object}`, p.object) >= 0.6))));
+  let memory: Memory = { ...day.memory, facts: mergeFacts(day.memory.facts, [...guessed, ...plain.facts], day.date), updatedAt: new Date().toISOString() };
+  memory = withAsked(applyEdits(memory, extracted.edits, said), asked);
+
+  const grown = worth ? await notice({ ...day, people: [...day.people.filter((p) => !plain.people.some((x) => x.id === p.id)), ...plain.people] }, said, question, model, signal) : { insights: [], missions: [], people: [] };
+  const people = new Map([...plain.people, ...grown.people].map((p) => [p.id, p]));
+  // Someone who introduces a person by relation is known from now on, so the note and the orbit agree.
+  for (const f of memory.facts) {
+    const p = f.predicate === "is" && f.confidence >= 0.6 && [...people.values(), ...day.people].find((x) => x.name.toLowerCase() === f.subject.toLowerCase());
+    if (p && !p.intro) people.set(p.id, { ...p, intro: f.object });
+  }
+  return { items: [memory, ...grown.insights, ...grown.missions, ...people.values()], missions: grown.missions, insights: grown.insights, people: [...people.values()].map((p) => p.name) };
+}
+
+/** The beliefs, missions and people in what he said. */
+async function notice(day: DayState, said: string, asked: string | undefined, model: Exclude<Tier, "basic"> | null, signal?: AbortSignal): Promise<{ insights: Insight[]; missions: Mission[]; people: Person[] }> {
+  const sections = allSections(day.sections).filter((s) => !s.hidden);
+  const seen = model
+    ? readNoticed(await askJson(
+        [
+          { role: "system", content: noticePrompt(day.insights.filter((i) => i.verdict !== "wrong"), sections) },
+          { role: "user", content: `${asked ? `They were asked: ${asked.slice(-300)}\n\n` : ""}Their message: ${JSON.stringify(said)}` },
+        ],
+        noticeSchema(sections), signal, model,
+      ), said)
+    : basicNotice(said);
+  let { insights, missions } = day;
+  const newInsights = new Map<string, Insight>();
+  const newMissions: Mission[] = [];
+  // Asked to reuse topics, a small model will file a prayer under "work". When the words are clear, they decide.
+  const clear = model ? basicNotice(said).noticed : [];
+  for (const raw of seen.noticed) {
+    const reused = day.insights.some((i) => i.topic.toLowerCase() === raw.topic.toLowerCase());
+    const sure = clear.find((c) => overlap(c.quote, raw.quote) >= 0.5 && c.place);
+    const home = reused && !sure ? sectionOf(raw.quote) : null;
+    const n = sure && reused && sure.section !== raw.section ? { ...raw, topic: sure.topic, section: sure.section } : home && home.section !== raw.section ? { ...raw, ...home } : raw;
+    const insight = learn(insights, n, [said], day.date, sections);
+    if (!insight) continue;
+    insights = [...insights.filter((i) => i.id !== insight.id), insight];
+    newInsights.set(insight.id, insight);
+    const mission = growMission(insight, n, missions, day.date);
+    if (mission) {
+      missions = [...missions, mission];
+      newMissions.push(mission);
+    }
+  }
+  const people = new Map<string, Person>();
+  const order = { light: 0, medium: 1, deep: 2 } as const;
+  for (const p of seen.people) {
+    const existing = day.people.find((x) => x.id === slug(p.name) || x.name.toLowerCase() === p.name.toLowerCase());
+    const id = existing?.id ?? (slug(p.name) || "person");
+    const old: Person = people.get(id) ?? existing ?? { kind: "person", id, name: p.name, time: [], goingOn: [] };
+    const before = old.closeness ?? "light";
+    people.set(id, {
+      ...old,
+      // Closeness is earned and kept. A quiet mention doesn't undo a day of helping someone move.
+      closeness: order[p.closeness] > order[before] ? p.closeness : before,
+      time: p.hours ? [...old.time, { date: day.date, hours: p.hours }].slice(-400) : old.time,
+      goingOn: p.goingOn && overlap(p.goingOn, said) >= 0.5 && !old.goingOn.some((g) => overlap(g.text, p.goingOn) >= 0.5) ? [...old.goingOn, { date: day.date, text: p.goingOn }].slice(-40) : old.goingOn,
+    });
+  }
+  return { insights: [...newInsights.values()], missions: newMissions, people: [...people.values()] };
+}

@@ -30,6 +30,8 @@ jobs:
       - run: npm run build
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
+          # The address of the server in worker/, under Settings > Variables. Not a secret. Optional.
+          VITE_AI_URL: ${{ vars.VITE_AI_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: frontend/dist

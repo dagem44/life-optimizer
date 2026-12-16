@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { soundsLikeCrisis } from "../../../shared/mind.ts";
 import type { Item, Mission, Talk as TalkRecord } from "../../../shared/schema.ts";
 import { tonightTopic } from "../../../shared/world.ts";
-import { aiStatus, connectDirect, wakeModel, type AiStatus, type Tier } from "../ai/bridge.ts";
+import { aiStatus, connectClaude, connectDirect, disconnectClaude, SERVER_URL, wakeModel, type AiStatus, type Tier } from "../ai/bridge.ts";
 import { remember, reply } from "../ai/mind.ts";
 import { Icon } from "../components/Icon.tsx";
 import { Orb } from "../components/Orb.tsx";
@@ -44,11 +44,11 @@ export function Talk({ request, onClose }: { request: TalkRequest | null; onClos
 
   // With no model in reach, a small set of rules answers, and the screen says so.
   const connected = status !== "checking" && status !== null && status.ready;
-  const tier: Tier = choice === "cloud" && status !== "checking" && status?.cloudReady ? "cloud" : !connected ? "basic" : choice === "cloud" ? "fast" : choice;
+  const tier: Tier = choice === "cloud" && status !== "checking" && status?.cloudReady ? "cloud" : connected && status.onlyClaude ? "cloud" : !connected ? "basic" : choice === "cloud" ? "fast" : choice;
 
   const check = useCallback(() => {
     setStatus("checking");
-    void aiStatus().then((s) => { setStatus(s); if (s?.ready) void wakeModel(); });
+    void aiStatus().then((s) => { setStatus(s); if (s?.ready && !s.onlyClaude) void wakeModel(); });
   }, []);
 
   const begin = useCallback(() => {
@@ -171,14 +171,16 @@ export function Talk({ request, onClose }: { request: TalkRequest | null; onClos
         <div className="brain-tier" role="group" aria-label="Brain">
           {status !== "checking" && tier === "basic"
             ? <span className="tier-note">Simple brain. No AI model is connected here.</span>
+            : status !== "checking" && status?.onlyClaude
+            ? <span className="tier-note">Claude is connected. <button className="link" onClick={() => { disconnectClaude(); check(); }}>Disconnect</button></span>
             : tiers.map(([id, name]) => (
               <button key={id} className={choice === id ? "tier-btn active" : "tier-btn"} aria-pressed={choice === id}
                 onClick={() => { setChoice(id); localStorage.setItem(TIER_KEY, id); }}>{name}</button>
             ))}
         </div>
-        {connected && <p className="tier-note">{
+        {connected && !status.onlyClaude && <p className="tier-note">{
           choice === "smart" ? (status.smartModel === status.model ? "Thinks twice before answering. A little slower." : "Runs the bigger model. Slower, deeper.")
-            : choice === "cloud" ? (status.cloudReady ? "Your messages go to the cloud service you set up." : "Needs a key in frontend/.env.local. Using Fast until then.")
+            : choice === "cloud" ? (status.claude ? "Claude, through your own server." : status.cloudReady ? "Your messages go to the cloud service you set up." : "Needs a key in frontend/.env.local. Using Fast until then.")
             : "Quick replies, all on this Mac."
         }</p>}
       </div>
@@ -228,6 +230,7 @@ export function Talk({ request, onClose }: { request: TalkRequest | null; onClos
       </div>
 
       <div className="talk-foot">
+        {status !== "checking" && !status?.claude && <ConnectClaude onDone={() => { setChoice("cloud"); localStorage.setItem(TIER_KEY, "cloud"); check(); }} />}
         {status !== "checking" && tier === "basic" && <Connect status={status} onDone={check} />}
         <form className="talk-form" onSubmit={send}>
           <label className="sr-only" htmlFor="say">Say something</label>
@@ -240,6 +243,33 @@ export function Talk({ request, onClose }: { request: TalkRequest | null; onClos
         </form>
       </div>
     </Sheet>
+  );
+}
+
+/** Claude, reached through the server in worker/. Works on any device, phone included. */
+function ConnectClaude({ onDone }: { onDone: () => void }) {
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setProblem("");
+    try { await connectClaude(SERVER_URL || String(form.get("address")), String(form.get("passcode"))); onDone(); }
+    catch (e) { setProblem(e instanceof TypeError ? "That isn't a web address" : e instanceof Error ? e.message : "That didn't work"); }
+    setBusy(false);
+  };
+  return (
+    <details className="connect">
+      <summary>Connect Claude</summary>
+      <p>What you say here, and your goals, plan, food, weight, sleep and people, go to Claude through your own server so it can answer you. Photos and your address don't.</p>
+      <form className="stack" onSubmit={submit}>
+        {!SERVER_URL && <label>Server address<input name="address" type="url" required placeholder="https://" autoCapitalize="none" /></label>}
+        <label>Passcode<input name="passcode" type="password" required autoComplete="off" /></label>
+        <button className="quiet" disabled={busy}>{busy ? "Connecting…" : "Connect"}</button>
+      </form>
+      {problem && <p role="alert" className="field-error">{problem}</p>}
+    </details>
   );
 }
 

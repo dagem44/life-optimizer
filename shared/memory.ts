@@ -240,12 +240,15 @@ export function recall(said: string, memory: Memory, people: Person[]): string |
   return null;
 }
 
+export const coreBlocksText = (memory: Memory): string => {
+  const notes = coreBlocks.filter((b) => memory.core[b].trim()).map((b) => `${blockNames[b]}: ${memory.core[b]}`);
+  return notes.length ? `Your own notes about them, which you wrote:\n${notes.join("\n")}` : "";
+};
 /** The memory part of the prompt: the notes it always keeps, then what this message brings back. */
 export function memoryBlock(memory: Memory, facts: MemoryFact[], today: string): string {
-  const notes = coreBlocks.filter((b) => memory.core[b].trim()).map((b) => `${blockNames[b]}: ${memory.core[b]}`);
   const lines = facts.filter((f) => !/^unknown/.test(f.object)).map((f) => `- ${factLine(f)} (${ago(f.lastSeen, today)}${f.confidence < 0.6 ? ", not sure" : ""})`);
   return [
-    notes.length ? `Your own notes about them, which you wrote:\n${notes.join("\n")}` : "",
+    coreBlocksText(memory),
     lines.length ? `What this brings back from earlier conversations:\n${lines.join("\n")}` : "",
   ].filter(Boolean).join("\n\n");
 }

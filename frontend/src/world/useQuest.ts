@@ -5,7 +5,7 @@ import { anchor, placeKey, practical, questPrompt, questSchemaJson, readQuest, w
 import type { Place } from "../../../shared/places.ts";
 import type { Ledger, Mission, PlaceQuest, Section } from "../../../shared/schema.ts";
 import { slug } from "../../../shared/world.ts";
-import { aiStatus, askJson } from "../ai/bridge.ts";
+import { aiStatus, askJson, tierFor } from "../ai/bridge.ts";
 import { useDay } from "../data/DayContext.tsx";
 import { placeFacts, type PlaceFacts } from "./geo.ts";
 
@@ -52,7 +52,7 @@ export function useQuest(place: Place, from: { lat: number; lon: number }, deep:
       const about = { ...d, ledger: ledger ?? d.ledger };
       const prompt = questPrompt(place, from_, about, moment, f, truth);
       for (let i = 0; i < 2; i++) {
-        const raw = await askJson([{ role: "system", content: prompt }, { role: "user", content: `Write the quest for ${place.name}.` }], questSchemaJson, stop.signal, "fast");
+        const raw = await askJson([{ role: "system", content: prompt }, { role: "user", content: `Write the quest for ${place.name}.` }], questSchemaJson, stop.signal, tierFor(status, "fast"));
         const better = readQuest(raw, place, from_, about.ledger, f.hint, prompt, truth);
         if (stop.signal.aborted) return;
         if (better) return void (await keep(better));

@@ -9,6 +9,8 @@ cdk.out/
 .env
 .env.local
 .env.*.local
+.dev.vars
+.wrangler/
 infra/config.local.json
 cdk-outputs.json
 

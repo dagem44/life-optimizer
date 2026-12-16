@@ -20,6 +20,10 @@ export interface AiStatus {
   smartModel: string;
   cloudModel: string;
   search: "full" | "basic";
+  /** His own server is connected, so Cloud is Claude. See worker/. */
+  claude?: boolean;
+  /** Nothing runs on this device, so Claude answers everything. */
+  onlyClaude?: boolean;
 }
 /** How much thinking goes into a reply. "basic" has no model at all, see shared/basic.ts. */
 export type Tier = "basic" | "fast" | "smart" | "cloud";
@@ -43,7 +47,46 @@ export async function connectDirect(): Promise<AiStatus> {
 export const disconnectDirect = () => localStorage.removeItem(DIRECT_KEY);
 const directStatus = (model: string): AiStatus => ({ ready: true, cloudReady: false, running: true, model, smartModel: model, cloudModel: "", search: "basic" });
 
+// ---------- Claude, through his own server ----------
+
+/** Built into the site when set, so only the passcode has to be typed. */
+export const SERVER_URL: string = import.meta.env.VITE_AI_URL ?? "";
+const SERVER_KEY = "life-optimizer:claude";
+interface Server { url: string; passcode: string }
+const server = (): Server | null => {
+  try { return JSON.parse(localStorage.getItem(SERVER_KEY) ?? "null"); } catch { return null; }
+};
+const askServer = (s: Server, path: string, init: RequestInit = {}) =>
+  fetch(`${s.url}/${path}`, { ...init, headers: { "content-type": "application/json", authorization: `Bearer ${s.passcode}` } });
+
+async function checkServer(s: Server): Promise<{ model: string }> {
+  const res = await askServer(s, "check", { signal: AbortSignal.timeout(8000) }).catch(() => { throw new Error("That server didn't answer. Check the address"); });
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; model?: string; message?: string };
+  if (!res.ok || !data.ok) throw new Error(data.message ?? "That address isn't a Life Optimizer server");
+  return { model: data.model ?? "Claude" };
+}
+export async function connectClaude(address: string, passcode: string): Promise<void> {
+  const url = new URL(address.trim());
+  // The passcode travels with every message, so it only goes over a private connection.
+  if (url.protocol !== "https:" && url.hostname !== "localhost") throw new Error("The address has to start with https://");
+  const s = { url: url.href.replace(/\/+$/, ""), passcode: passcode.trim() };
+  await checkServer(s);
+  localStorage.setItem(SERVER_KEY, JSON.stringify(s));
+}
+export const disconnectClaude = () => localStorage.removeItem(SERVER_KEY);
+
+const serverFor = (tier: Tier): Server | null => (tier === "cloud" ? server() : null);
+/** Which brain writes something he didn't pick a brain for, like a quest. */
+export const tierFor = (s: AiStatus, local: "fast" | "smart"): Tier => (s.onlyClaude ? "cloud" : local);
+
 export async function aiStatus(): Promise<AiStatus | null> {
+  const s = server();
+  const [local, claude] = await Promise.all([localStatus(), s ? checkServer(s).catch(() => null) : null]);
+  if (!claude) return local;
+  return { ...(local ?? { running: false, model: "", smartModel: "", search: "basic" as const }), ready: true, cloudReady: true, cloudModel: claude.model, claude: true, onlyClaude: !local?.ready };
+}
+
+async function localStatus(): Promise<AiStatus | null> {
   const model = direct();
   if (model) {
     const up = await fetch(`${DIRECT}/api/tags`, { signal: AbortSignal.timeout(4000) }).then((r) => r.ok, () => false);
@@ -54,6 +97,8 @@ export async function aiStatus(): Promise<AiStatus | null> {
 /** An account file kept on this Mac, outside the repo. Null everywhere else. See frontend/server/starter.ts. */
 export const findStarter = (who: string): Promise<unknown> =>
   import.meta.env.DEV ? call<{ file: unknown }>("starter", { who: who.trim().toLowerCase() }).then((r) => r.file, () => null) : Promise.resolve(null);
+/** Looking things up goes through the Mac, so the published site can't yet. */
+export const canSearch = () => import.meta.env.DEV && !direct();
 export const searchWeb = (query: string) => call<{ from: string; results: Source[] }>("search", { query });
 export const readPage = (url: string) => call<{ title: string; text: string }>("read", { url });
 export const findVideos = (query: string) => call<{ available: boolean; results: { title: string; url: string }[] }>("videos", { query });
@@ -64,7 +109,10 @@ export const campusEvents = () => (import.meta.env.DEV ? call<{ events: NearbyEv
 /** Loads the model into memory so the first reply doesn't wait for it. */
 export const wakeModel = () => chatRequest({ messages: [], model: "fast" }).catch(() => undefined);
 
-function chatRequest(body: { messages: ModelMessage[]; format?: unknown; stream?: boolean; model: Tier }, signal?: AbortSignal): Promise<Response> {
+/** `deep` asks for the stronger model, where there is one. */
+function chatRequest(body: { messages: ModelMessage[]; format?: unknown; stream?: boolean; model: Tier; deep?: boolean }, signal?: AbortSignal): Promise<Response> {
+  const s = serverFor(body.model);
+  if (s) return askServer(s, "chat", { method: "POST", signal, body: JSON.stringify({ messages: body.messages, format: body.format, stream: body.stream === true, deep: body.deep === true }) });
   const model = direct();
   if (!model) return fetch("/ai/chat", { method: "POST", headers, body: JSON.stringify(body), signal });
   return fetch(`${DIRECT}/api/chat`, {
@@ -74,15 +122,16 @@ function chatRequest(body: { messages: ModelMessage[]; format?: unknown; stream?
 }
 
 /** Structured answer: the schema limits what the model can write. */
-export async function askJson(messages: ModelMessage[], format: unknown, signal?: AbortSignal, model: Tier = "smart"): Promise<string> {
-  const res = await chatRequest({ messages, format, model }, signal);
+export async function askJson(messages: ModelMessage[], format: unknown, signal?: AbortSignal, model: Tier = "smart", deep = false): Promise<string> {
+  const res = await chatRequest({ messages, format, model, deep }, signal);
   if (!res.ok) throw new Error("The AI didn't answer");
-  const data = (await res.json()) as { message?: { content: string }; choices?: { message?: { content?: string } }[] };
-  return data.message?.content ?? data.choices?.[0]?.message?.content ?? "";
+  const data = (await res.json()) as { message?: { content: string }; choices?: { message?: { content?: string } }[]; content?: { type: string; text?: string }[] };
+  // Ollama, OpenAI-style services and Claude each put the words somewhere else.
+  return data.message?.content ?? data.choices?.[0]?.message?.content ?? data.content?.filter((c) => c.type === "text").map((c) => c.text ?? "").join("") ?? "";
 }
 
-export async function streamReply(messages: ModelMessage[], onText: (soFar: string) => void, signal: AbortSignal, model: Tier = "fast"): Promise<string> {
-  const res = await chatRequest({ messages, stream: true, model }, signal);
+export async function streamReply(messages: ModelMessage[], onText: (soFar: string) => void, signal: AbortSignal, model: Tier = "fast", deep = false): Promise<string> {
+  const res = await chatRequest({ messages, stream: true, model, deep }, signal);
   if (!res.ok || !res.body) {
     const why = await res.json().then((d: { message?: string }) => d.message, () => undefined);
     throw new Error(why ?? "The AI didn't answer. Is Ollama running?");
@@ -99,10 +148,11 @@ export async function streamReply(messages: ModelMessage[], onText: (soFar: stri
       // Cloud replies arrive as "data: {...}" lines, Ollama's as plain JSON lines.
       const part = line.trim().replace(/^data:\s*/, "");
       if (!part || part === "[DONE]" || part[0] !== "{") continue;
-      const data = JSON.parse(part) as { message?: { content?: string }; error?: string; choices?: { delta?: { content?: string } }[] };
-      if (data.error) throw new Error(data.error);
-      // Handle both Ollama format and OpenAI-compatible streaming format (cloud)
-      const delta = data.message?.content ?? data.choices?.[0]?.delta?.content ?? "";
+      const data = JSON.parse(part) as { message?: { content?: unknown }; error?: string | object; choices?: { delta?: { content?: string } }[]; delta?: { type?: string; text?: string } };
+      if (data.error) throw new Error(typeof data.error === "string" ? data.error : "The AI stopped partway. Try again");
+      // Ollama, OpenAI-style services and Claude, in that order.
+      const ollama = typeof data.message?.content === "string" ? data.message.content : undefined;
+      const delta = ollama ?? data.choices?.[0]?.delta?.content ?? (data.delta?.type === "text_delta" ? data.delta.text : undefined) ?? "";
       text += delta;
       onText(text.trimStart());
     }

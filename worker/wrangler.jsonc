@@ -1,0 +1,20 @@
+{
+  // The server that keeps the Claude key secret. See worker/README.md to set it up.
+  // Secrets (ANTHROPIC_API_KEY, PASSCODE) are never written here. This repo is public.
+  "name": "life-optimizer-ai",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "vars": {
+    // Websites allowed to call this server from a browser, separated by commas.
+    "ALLOWED_ORIGINS": "https://dagem44.github.io,http://localhost:5173,capacitor://localhost",
+    "CHAT_MODEL": "claude-haiku-5-5",
+    "DEEP_MODEL": "claude-sonnet-5-5",
+    // One message uses two calls: the reply, and what it remembers from it.
+    "DAILY_CALLS": "800",
+    // Nightly talks and debriefs use the deeper model until this runs out, then the everyday one.
+    "DAILY_DEEP_CALLS": "60"
+  },
+  "durable_objects": { "bindings": [{ "name": "USAGE", "class_name": "Usage" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Usage"] }]
+}

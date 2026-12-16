@@ -1,0 +1,153 @@
+// The server between the app and Claude. It exists so the API key never reaches a browser:
+// the app sends a passcode, this checks it, counts the call, and passes it on with the key.
+// Nothing anyone writes is stored or logged here.
+
+export interface Env {
+  ANTHROPIC_API_KEY: string;
+  PASSCODE: string;
+  ALLOWED_ORIGINS: string;
+  CHAT_MODEL: string;
+  DEEP_MODEL: string;
+  DAILY_CALLS: string;
+  DAILY_DEEP_CALLS: string;
+  USAGE: { idFromName(name: string): unknown; get(id: unknown): { fetch(url: string): Promise<Response> } };
+  /** Only for testing against a stand-in. */
+  API_URL?: string;
+}
+
+const MAX_CHARS = 60_000;
+const MIN_PASSCODE = 16;
+
+interface Message { role: "system" | "user" | "assistant"; content: string }
+interface Ask { messages: Message[]; format?: unknown; stream: boolean; deep: boolean }
+
+/** Checks what the app sent. Null when it isn't a conversation. */
+export function readAsk(body: unknown): Ask | null {
+  const b = body as Partial<Ask> | null;
+  if (!b || !Array.isArray(b.messages) || !b.messages.length || b.messages.length > 80) return null;
+  let size = b.format ? JSON.stringify(b.format).length : 0;
+  for (const m of b.messages) {
+    if (!m || !["system", "user", "assistant"].includes(m.role) || typeof m.content !== "string" || !m.content.trim()) return null;
+    size += m.content.length;
+  }
+  if (size > MAX_CHARS || b.messages.at(-1)!.role !== "user") return null;
+  return { messages: b.messages, format: b.format, stream: b.stream === true, deep: b.deep === true };
+}
+
+/** Claude wants every object closed, and doesn't take list lengths. The app checks lengths itself. */
+export function cleanSchema(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(cleanSchema);
+  if (!schema || typeof schema !== "object") return schema;
+  const s = schema as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(s)) {
+    if (key === "properties") out[key] = Object.fromEntries(Object.entries(value as object).map(([k, v]) => [k, cleanSchema(v)]));
+    else if (key !== "maxItems" || typeof value !== "number") out[key] = cleanSchema(value);
+  }
+  if (s.type === "object") out.additionalProperties = false;
+  return out;
+}
+
+export function toClaude(ask: Ask, model: string) {
+  // Claude takes its instructions apart from the conversation, and a conversation that opens with the person.
+  const system = ask.messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
+  const talk = ask.messages.filter((m) => m.role !== "system");
+  if (talk[0]!.role === "assistant") talk.unshift({ role: "user", content: "(opens the app)" });
+  return {
+    model, stream: ask.stream,
+    // Room for thinking as well as the answer: both count.
+    max_tokens: ask.deep ? 6000 : 3000,
+    ...(system ? { system } : {}),
+    messages: talk,
+    output_config: { effort: ask.deep ? "medium" : "low", ...(ask.format ? { format: { type: "json_schema", schema: cleanSchema(ask.format) } } : {}) },
+  };
+}
+
+/** Compares without giving away how much of a guess was right. */
+async function samePasscode(given: string, real: string): Promise<boolean> {
+  const hash = async (s: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+  const [a, b] = await Promise.all([hash(given), hash(real)]);
+  let different = 0;
+  for (let i = 0; i < a.length; i++) different |= a[i]! ^ b[i]!;
+  return different === 0;
+}
+
+const whatWentWrong = (status: number): [number, string] =>
+  status === 401 || status === 403 ? [502, "Claude didn't accept the server's key. Set ANTHROPIC_API_KEY again"]
+    : status === 429 || status === 529 ? [503, "Claude is busy or the account hit its limit. Try again in a minute"]
+      : [502, "Claude couldn't answer that. If it keeps happening, check the account has credit"];
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const origin = request.headers.get("origin") ?? "";
+    const allowed = env.ALLOWED_ORIGINS.split(",").map((o) => o.trim()).includes(origin);
+    const headers: Record<string, string> = {
+      vary: "origin", "cache-control": "no-store",
+      ...(allowed ? { "access-control-allow-origin": origin, "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET, POST" } : {}),
+    };
+    const json = (status: number, data: unknown) => new Response(JSON.stringify(data), { status, headers: { ...headers, "content-type": "application/json" } });
+
+    if (request.method === "OPTIONS") return new Response(null, { status: allowed ? 204 : 403, headers });
+    if (!allowed) return json(403, { message: "This server only answers the Life Optimizer app" });
+    if (!env.ANTHROPIC_API_KEY || (env.PASSCODE ?? "").length < MIN_PASSCODE) {
+      return json(500, { message: `The server isn't finished. It needs ANTHROPIC_API_KEY, and a PASSCODE of at least ${MIN_PASSCODE} characters` });
+    }
+    const given = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
+    if (!(await samePasscode(given, env.PASSCODE))) return json(401, { message: "That passcode isn't right" });
+
+    const path = new URL(request.url).pathname;
+    if (path === "/check" && request.method === "GET") return json(200, { ok: true, model: env.CHAT_MODEL, deepModel: env.DEEP_MODEL });
+    if (path !== "/chat" || request.method !== "POST") return json(404, { message: "No such route" });
+
+    const raw = await request.text();
+    let ask: Ask | null = null;
+    try { ask = raw.length <= MAX_CHARS * 2 ? readAsk(JSON.parse(raw)) : null; } catch { /* not JSON */ }
+    if (!ask) return json(400, { message: "That message couldn't be read, or it's too long" });
+
+    const counter = env.USAGE.get(env.USAGE.idFromName("everyone"));
+    const limits = new URLSearchParams({ all: env.DAILY_CALLS, deep: env.DAILY_DEEP_CALLS, want: ask.deep ? "deep" : "chat" });
+    const { use } = (await (await counter.fetch(`https://usage/?${limits}`)).json()) as { use: "deep" | "chat" | "none" };
+    if (use === "none") return json(429, { message: "That's all the AI messages for today. It starts again at midnight UTC" });
+
+    const call = { ...ask, deep: use === "deep" };
+    let answer: Response;
+    try {
+      answer = await fetch(env.API_URL ?? "https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify(toClaude(call, call.deep ? env.DEEP_MODEL : env.CHAT_MODEL)),
+        signal: request.signal,
+      });
+    } catch {
+      return json(502, { message: "Claude couldn't be reached. Try again" });
+    }
+    if (!answer.ok) {
+      const type = await answer.json().then((d) => (d as { error?: { type?: string } }).error?.type, () => undefined);
+      console.error("Claude answered", answer.status, type);
+      const [status, message] = whatWentWrong(answer.status);
+      return json(status, { message });
+    }
+    return new Response(answer.body, { headers: { ...headers, "content-type": answer.headers.get("content-type") ?? "application/json" } });
+  },
+};
+
+interface Storage { get<T>(key: string): Promise<T | undefined>; put(key: string, value: unknown): Promise<void> }
+
+/** Counts today's calls. One copy exists, so two calls at once can't both take the last one. */
+export class Usage {
+  private storage: Storage;
+  constructor(state: { storage: Storage }) { this.storage = state.storage; }
+
+  async fetch(request: Request | string): Promise<Response> {
+    const q = new URL(typeof request === "string" ? request : request.url).searchParams;
+    const day = new Date().toISOString().slice(0, 10);
+    const saved = await this.storage.get<{ day: string; all: number; deep: number }>("today");
+    const today = saved?.day === day ? saved : { day, all: 0, deep: 0 };
+    // A limit that isn't a number allows nothing, rather than everything.
+    const room = (used: number, limit: string | null) => used < (Number(limit) || 0);
+    if (!room(today.all, q.get("all"))) return Response.json({ use: "none" });
+    const use = q.get("want") === "deep" && room(today.deep, q.get("deep")) ? "deep" : "chat";
+    await this.storage.put("today", { day, all: today.all + 1, deep: today.deep + (use === "deep" ? 1 : 0) });
+    return Response.json({ use });
+  }
+}

@@ -15,7 +15,7 @@ export async function writeDebrief(day: DayState, answers: Answer[]): Promise<De
   try {
     const raw = await askJson(
       [{ role: "system", content: debriefPrompt(day, answers, memory) }, { role: "user", content: "Close my day." }],
-      { type: "object", properties: { reply: { type: "string" } }, required: ["reply"] }, AbortSignal.timeout(60_000), "smart",
+      { type: "object", properties: { reply: { type: "string" } }, required: ["reply"] }, AbortSignal.timeout(60_000), status.claude ? "cloud" : "smart", true,
     );
     let text = keepPromises(String((JSON.parse(raw) as { reply?: string }).reply ?? ""), [], []);
     const invented = unbacked(text, [plain.response, memory], said);

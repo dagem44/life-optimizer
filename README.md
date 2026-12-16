@@ -2,7 +2,7 @@
 
 An AI plays your life like a game, and you're the character it's building. It gives you one next thing at a time, puts quests on a map of your real city, remembers your people, and talks the day through with you at night.
 
-Your data stays in your own browser. There is no server.
+Your data is saved in your own browser. If you connect Claude, what it needs to answer you goes through your own small server.
 
 ## Use it
 
@@ -19,7 +19,9 @@ Then open http://localhost:5173.
 
 ## The AI
 
-Talk uses a local model through [Ollama](https://ollama.com), so conversations never leave your Mac.
+Talk can use **Claude**, through a small server you own. It works on the website and on your phone, and it sees your goals, plan, food, weight and people. Set it up with [worker/README.md](worker/README.md).
+
+Or it can use a local model through [Ollama](https://ollama.com), so conversations never leave your Mac.
 
 ```bash
 brew install ollama && brew services start ollama
@@ -30,8 +32,8 @@ ollama pull huihui_ai/gemma-4-abliterated:E2b-qat
 |---|---|
 | **Fast** | One draft, and another if the first is poor |
 | **Smart** | Several drafts, and keeps the best. Uses a bigger model if you set one in `frontend/.env.local` |
-| **Cloud** | A cloud model, only if you add your own key to `frontend/.env.local` |
-| **Simple** | Used when no model is connected, which includes the website and the iPhone app. Rules, not AI. It still remembers people, plans days and writes quests |
+| **Cloud** | Claude through your own server, or another cloud model if you add its key to `frontend/.env.local` |
+| **Simple** | Used when no model is connected, which includes the website and the iPhone app until you connect Claude. Rules, not AI. It still remembers people, plans days and writes quests |
 
 `frontend/.env.example` lists every setting.
 
@@ -53,6 +55,7 @@ With a free Apple ID the app stops opening after 7 days. Press Run again to rene
 
 | What | Where | When |
 |---|---|---|
+| What you say in Talk, with your goals, plan, food, weight, sleep, people and missions. Never photos | Claude, through your own server | Only after you connect Claude |
 | Map tiles for the area you look at | OpenFreeMap | The map is open |
 | The place you point at or open | OpenStreetMap | To get its hours and what kind of place it is |
 | An address you type | OpenStreetMap | Address search |
@@ -78,5 +81,6 @@ frontend/server  the Mac-only bridge to Ollama and search
 frontend/ios     the iPhone app and its Apple Health reader
 frontend/e2e     browser tests
 shared/          the rules: memory, quests, plans, data model
+worker/          the small server that talks to Claude
 infra/           an optional AWS backend. Not deployed, and not needed
 ```

@@ -165,19 +165,6 @@ async function search(query: string, key?: string) {
   return { from: "wikipedia", results: [...named, ...wide.filter((w) => w.url !== named[0]?.url)].slice(0, 3) };
 }
 
-/** Real videos only: each one is confirmed with the site it comes from. */
-async function videos(query: string, key?: string) {
-  const found = await tavily(`${query} video`, key, { max_results: 8, include_domains: ["youtube.com", "tiktok.com", "instagram.com"] }).catch(() => null);
-  if (!found) return { available: false, results: [] };
-  const checked = await Promise.all(found.map(async (v) => {
-    if (/youtube\.com\/(watch|shorts)/.test(v.url)) {
-      const res = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(v.url)}`, { signal: AbortSignal.timeout(8000) }).catch(() => null);
-      return res?.ok ? { title: ((await res.json()) as { title: string }).title, url: v.url } : null;
-    }
-    return /tiktok\.com\/@[^/]+\/video\/\d+|instagram\.com\/reel\//.test(v.url) ? { title: v.title, url: v.url } : null;
-  }));
-  return { available: true, results: checked.filter((v) => v !== null) };
-}
 
 // ---------- Campus events ----------
 
@@ -307,7 +294,6 @@ export function aiBridge(env: Record<string, string>): Plugin {
           if (path === "/chat") return await chat(body, res, s);
           if (path === "/starter") return json(200, { file: await findStarter(server.config.root, String(body.who ?? "").slice(0, 200)) });
           if (path === "/search") return json(200, await search(String(body.query).slice(0, 200), key));
-          if (path === "/videos") return json(200, await videos(String(body.query).slice(0, 200), key));
           if (path === "/read") {
             const html = await fetchText(String(body.url));
             const title = pageText(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? String(body.url));

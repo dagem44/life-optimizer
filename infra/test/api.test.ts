@@ -70,7 +70,7 @@ describe("api", () => {
       { kind: "mission", id: "m1", title: "Go on Sunday", reason: "You miss it.", section: "values", state: "open", pinned: false, created: date, touched: date },
       { kind: "person", id: "maya", name: "Maya", time: [{ date, hours: 3 }], goingOn: [] },
       { kind: "talk", date, messages: [{ role: "me", text: "hey" }] },
-      { kind: "world", base: { label: "Temple", lat: 39.98, lon: -75.15 }, stretch: 0, visits: [], videos: [] },
+      { kind: "world", base: { label: "Temple", lat: 39.98, lon: -75.15 }, stretch: 0, visits: [] },
     ];
     for (const r of records) expect((await call("PUT", "/items", r)).status).toBe(200);
     expect((await call("PUT", "/items", { ...records[1], url: "javascript:alert(1)" })).status).toBe(400);

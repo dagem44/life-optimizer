@@ -271,7 +271,6 @@ legend { padding: 0 0 0.5rem; font-weight: 500; }
 .doors span { font: 400 0.9375rem "Onest Variable", sans-serif; letter-spacing: 0; color: var(--muted); }
 
 /* TV */
-.videos { list-style: none; display: grid; gap: 0.75rem; }
 .video { width: 100%; display: grid; gap: 0.125rem; text-align: left; padding: 1rem 1.125rem 1rem 3.75rem; border-radius: 24px 24px 24px 8px; background: #0f3a47; position: relative; font-weight: 400; }
 .video::before { content: ""; position: absolute; left: 1.25rem; top: 50%; translate: 0 -50%; border: 0.75rem solid transparent; border-left: 1.25rem solid var(--light); border-right: 0; }
 iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 20px; background: #000; display: block; }

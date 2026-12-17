@@ -87,7 +87,7 @@ function lately(foods: Food[]): Food[] {
   return [...seen.values()].slice(0, 12);
 }
 
-export const blankWorld: World = { kind: "world", stretch: 1, visits: [], videos: [] };
+export const blankWorld: World = { kind: "world", stretch: 1, visits: [] };
 
 export function blankProfile(today: string): Profile {
   return {

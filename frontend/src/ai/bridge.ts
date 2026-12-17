@@ -123,7 +123,6 @@ export const findStarter = (who: string): Promise<unknown> =>
 export const canSearch = () => import.meta.env.DEV && !direct();
 export const searchWeb = (query: string) => call<{ from: string; results: Source[] }>("search", { query });
 export const readPage = (url: string) => call<{ title: string; text: string }>("read", { url });
-export const findVideos = (query: string) => call<{ available: boolean; results: { title: string; url: string }[] }>("videos", { query });
 
 export interface NearbyEvent { title: string; url: string; venue: string; address: string; startsAt: string; endsAt: string; about: string; lat: number; lon: number }
 /**

@@ -224,7 +224,6 @@ export const worldSchema = z.object({
   /** How far from his normal life suggestions may go: comfort, stretch, wild. */
   stretch: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   visits: z.array(z.object({ name: text(200), ...point, date })).max(1000),
-  videos: z.array(z.object({ url: z.string().regex(/^https:\/\//).max(500), title: text(300), reason: text(300), date })).max(100),
 });
 
 /** One thing the AI remembers, in subject-predicate-object form. See shared/memory.ts. */

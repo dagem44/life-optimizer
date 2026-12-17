@@ -2,7 +2,7 @@ import type { Answer, DayState, Item, PhotoSlot } from "../../../shared/schema.t
 
 /** Where data lives. `local` is this browser; `remote` is the AWS backend. */
 export interface Store {
-  mode: "local" | "remote";
+  mode: "local";
   loadDay(date: string): Promise<DayState>;
   save(item: Item): Promise<void>;
   remove(key: string): Promise<void>;
@@ -19,10 +19,4 @@ export interface Store {
   refresh?(): Promise<boolean>;
 }
 
-export const remoteConfig = {
-  apiUrl: (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, ""),
-  userPoolId: import.meta.env.VITE_USER_POOL_ID as string | undefined,
-  userPoolClientId: import.meta.env.VITE_USER_POOL_CLIENT_ID as string | undefined,
-};
 
-export const isRemote = Boolean(remoteConfig.apiUrl);

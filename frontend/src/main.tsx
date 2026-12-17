@@ -3,18 +3,14 @@ import "@fontsource-variable/unbounded";
 import "./styles.css";
 import "./reef.css";
 import "./play.css";
-import { lazy, StrictMode, Suspense, useMemo, useState } from "react";
+import { StrictMode, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { Caught } from "./components/Caught.tsx";
 import { type Account, clearSession, getSession, setSession } from "./data/accounts.ts";
 import { makeLocalStore } from "./data/local.ts";
 import { synced } from "./data/sync.ts";
-import { isRemote } from "./data/store.ts";
 import { AccountGate } from "./pages/AccountGate.tsx";
-
-// Loaded only when a backend is configured, so demo mode carries none of the sign-in code.
-const RemoteApp = lazy(() => import("./RemoteApp.tsx"));
 
 function LocalRoot() {
   const [account, setAccount] = useState<Account | "guest" | null>(getSession);
@@ -28,13 +24,5 @@ function LocalRoot() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <StrictMode><Caught>
-    {isRemote ? (
-      <Suspense fallback={<p className="loading">Loading…</p>}>
-        <RemoteApp />
-      </Suspense>
-    ) : (
-      <LocalRoot />
-    )}
-  </Caught></StrictMode>,
+  <StrictMode><Caught><LocalRoot /></Caught></StrictMode>,
 );

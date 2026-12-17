@@ -9,7 +9,6 @@ import { useDay } from "../data/DayContext.tsx";
 import { useShell } from "../shell.tsx";
 import { NowCard } from "./NowCard.tsx";
 import { makeRoom, type Spot } from "./scene.ts";
-import { Tv } from "./Tv.tsx";
 
 export function Room({ active, go }: { active: boolean; go: (page: string) => void }) {
   const { day } = useDay();
@@ -18,7 +17,6 @@ export function Room({ active, go }: { active: boolean; go: (page: string) => vo
   const labels = useRef<Partial<Record<Spot, HTMLButtonElement | null>>>({});
   const room = useRef<ReturnType<typeof makeRoom> | null>(null);
   const [flat, setFlat] = useState(false);
-  const [tv, setTv] = useState(false);
   const [lit, setLit] = useState(false);
   const { level, next } = progress(day.missions);
   const lamp = lampOf(day).level ?? 0;
@@ -43,7 +41,7 @@ export function Room({ active, go }: { active: boolean; go: (page: string) => vo
 
   const spots: [Spot, string, () => void][] = [
     ["people", "People", () => go("you")], ["food", "Food", () => go("food")], ["bed", "Debrief", () => go("debrief")],
-    ["tv", "TV", () => setTv(true)], ["weights", "Body", () => go("body")], ["shelf", "Reading", () => go("mentality")],
+    ["weights", "Body", () => go("body")], ["shelf", "Reading", () => go("mentality")],
   ];
 
   return (
@@ -68,7 +66,6 @@ export function Room({ active, go }: { active: boolean; go: (page: string) => vo
       <LightRow onOpen={() => setLit(true)} />
       <NowCard onWorld={() => go("world")} />
       {lit && <LightsSheet go={go} onClose={() => setLit(false)} />}
-      {tv && <Tv onClose={() => setTv(false)} />}
     </div>
   );
 }

@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import { breathe, calm, makeHuman } from "../three/human.ts";
 
-export type Spot = "food" | "tv" | "bed" | "weights" | "people" | "shelf";
+export type Spot = "food" | "bed" | "weights" | "people" | "shelf";
 export interface RoomMood { lamp: number; hour: number; books: number; trophies: number }
 
 const anchors: Record<Spot, [number, number, number]> = {
-  food: [2.35, 2.7, -2.2], tv: [2.7, 0.2, 1.3], bed: [-2.2, 1.35, -1.9], weights: [-1.2, 0.8, 2.3], people: [-2.9, 3.8, 0.7], shelf: [-2.9, 1.95, 2.1],
+  food: [2.35, 2.7, -2.2], bed: [-2.2, 1.35, -1.9], weights: [-1.2, 0.8, 2.3], people: [-2.9, 3.8, 0.7], shelf: [-2.9, 1.95, 2.1],
 };
 
 /** His room, floating in the dark. Returns a handle the React side drives. */

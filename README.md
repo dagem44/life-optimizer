@@ -81,6 +81,10 @@ frontend/server  the Mac-only bridge to Ollama and search
 frontend/ios     the iPhone app and its Apple Health reader
 frontend/e2e     browser tests
 shared/          the rules: memory, quests, plans, data model
-worker/          the small server that talks to Claude
-infra/           an optional AWS backend. Not deployed, and not needed
+worker/          your own server: Claude, your account, notifications, campus events
+infra/           an older AWS backend. Not deployed, no longer wired to the app
 ```
+
+`infra/` is an earlier answer to the same question `worker/` now answers. Nothing in the
+app imports it any more, so it costs you nothing where it sits. Delete it whenever you're
+happy with the Cloudflare one.

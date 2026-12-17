@@ -39,3 +39,37 @@ They are in `wrangler.jsonc`. Run `npx wrangler deploy` after a change.
 | `ALLOWED_ORIGINS` | Websites that may call this server |
 
 Anyone with the passcode can spend your Claude credit, up to the daily limit. This is for you, not for the public. Other people need accounts and limits of their own first.
+
+## Letting the app reach you
+
+Notifications come from this same server, on an hourly schedule that says nothing almost
+every time. You need one pair of keys for it.
+
+```sh
+node worker/keys.mjs
+```
+
+That prints two values. Put `VAPID_PUBLIC` into `wrangler.jsonc` under `vars` (it's public
+by design: the browser needs it to subscribe), set `PUSH_CONTACT` there to your own
+`mailto:` address, then:
+
+```sh
+npx wrangler secret put VAPID_PRIVATE
+npx wrangler deploy
+```
+
+Then in the app: **Settings → Should I reach out?** Pick your hours and turn it on.
+
+On an iPhone this only works once the app is on your Home Screen: open the site in Safari,
+tap Share, then **Add to Home Screen**, and open it from there. Apple doesn't let a tab
+send notifications, only an installed app.
+
+You'll get two things and nothing else: your first quest in the morning, and a question
+about how the day went at night. When there's no plan, or you've already done the debrief,
+it stays quiet.
+
+## What the server now holds
+
+Your account lives here too, so your phone and your laptop are one life rather than two.
+Photos stay on the device that took them. Everything is keyed to your account; the
+passcode is still the only thing standing in front of it, so it remains yours alone.

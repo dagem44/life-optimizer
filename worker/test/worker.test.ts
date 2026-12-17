@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import worker, { cleanSchema, readAsk, toClaude, Usage, type Env } from "../src/index.ts";
+import worker, { cleanSchema, readAsk, rounds, toClaude, Usage, type Env } from "../src/index.ts";
 import { Life } from "../src/life.ts";
 
 const PASS = "a-long-enough-passcode", SITE = "https://dagem44.github.io";
@@ -169,5 +169,73 @@ describe("one account, every device", () => {
   it("still wants the passcode", async () => {
     const res = await worker.fetch(new Request("https://w.dev/items?since=0", { headers: { origin: SITE, authorization: "Bearer no", "x-life": "riley" } }), env);
     expect(res.status).toBe(401);
+  });
+});
+
+describe("the hourly rounds", () => {
+  const device = { id: "phone", endpoint: "https://push.example/phone", keys: { p256dh: "", auth: "" }, zone: "America/New_York", morning: 7, evening: 21 };
+  const morningInPhilly = Date.parse("2026-12-17T12:30:00Z"); // 07:30 there
+  const plan = { kind: "plan", focus: "Ship it", quests: [{ time: "09:00", title: "Call the recruiter", firstStep: "Find the number", done: false }] };
+
+  const withKeys = async () => {
+    const pair = (await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair;
+    const sign = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"])) as CryptoKeyPair;
+    const raw = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+    const point = new Uint8Array(await crypto.subtle.exportKey("raw", sign.publicKey));
+    const out = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    return {
+      env: makeEnv({
+        VAPID_PUBLIC: out(point),
+        VAPID_PRIVATE: (await crypto.subtle.exportKey("jwk", sign.privateKey)).d!,
+        PUSH_CONTACT: "mailto:nobody@example.com",
+      }),
+      keys: { p256dh: out(raw), auth: out(crypto.getRandomValues(new Uint8Array(16))) },
+    };
+  };
+  const setUp = async (answer: () => Response) => {
+    const { env, keys } = await withKeys();
+    const pushes: string[] = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (u: string) => { pushes.push(String(u)); return answer(); }) as typeof fetch;
+    const send = (path: string, body: unknown) =>
+      worker.fetch(new Request(`https://w.dev${path}`, { method: "POST", headers: { origin: SITE, authorization: `Bearer ${PASS}`, "x-life": "riley" }, body: JSON.stringify(body) }), env);
+    await send("/items", { items: [{ key: "PLAN#2026-12-17", item: plan }] });
+    await send("/listen", { ...device, keys });
+    return { env, pushes, restore: () => { globalThis.fetch = real; } };
+  };
+
+  it("tells the phone its first quest at the hour it asked for, and not again", async () => {
+    const { env, pushes, restore } = await setUp(() => new Response(null, { status: 201 }));
+    expect(await rounds(env, morningInPhilly)).toEqual({ sent: 1, dropped: 0 });
+    expect(pushes).toEqual(["https://push.example/phone"]);
+    expect(await rounds(env, morningInPhilly + 60_000)).toEqual({ sent: 0, dropped: 0 });
+    restore();
+  });
+
+  it("says nothing at an hour nobody asked for", async () => {
+    const { env, pushes, restore } = await setUp(() => new Response(null, { status: 201 }));
+    expect(await rounds(env, Date.parse("2026-12-17T18:30:00Z"))).toEqual({ sent: 0, dropped: 0 });
+    expect(pushes).toEqual([]);
+    restore();
+  });
+
+  it("tries again next hour when the push service was down", async () => {
+    const { env, restore } = await setUp(() => new Response(null, { status: 500 }));
+    expect(await rounds(env, morningInPhilly)).toEqual({ sent: 0, dropped: 0 });
+    restore();
+    const { env: env2, restore: restore2 } = await setUp(() => new Response(null, { status: 201 }));
+    expect(await rounds(env2, morningInPhilly)).toEqual({ sent: 1, dropped: 0 });
+    restore2();
+  });
+
+  it("forgets a phone that threw the subscription away", async () => {
+    const { env, restore } = await setUp(() => new Response(null, { status: 410 }));
+    expect(await rounds(env, morningInPhilly)).toEqual({ sent: 0, dropped: 1 });
+    expect(await rounds(env, morningInPhilly)).toEqual({ sent: 0, dropped: 0 });
+    restore();
+  });
+
+  it("does nothing at all until he's set up a signing pair", async () => {
+    expect(await rounds(makeEnv(), morningInPhilly)).toEqual({ sent: 0, dropped: 0 });
   });
 });

@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { Health } from "../../../shared/schema.ts";
 import { changePassword, hasTemporaryPassword, packAccount } from "../data/accounts.ts";
 import { useDay } from "../data/DayContext.tsx";
+import { DEFAULT_HOURS, savedHours, standing, startNudges, stopNudges, type Hours, type Standing } from "../data/nudge.ts";
 import { connectHealth, healthConnected } from "../health/useSync.ts";
 import { onPhone } from "../health/apple.ts";
 import { formatStamp } from "../lib/dates.ts";
@@ -12,6 +13,7 @@ export function Settings() {
   return (
     <>
       <header className="page-head"><h1>Settings</h1></header>
+      <Nudges />
       <Push />
       <HealthSection />
       {account && <Password id={account.id} />}
@@ -22,6 +24,73 @@ export function Settings() {
         {signOut && <button className="quiet" onClick={signOut}>{account ? "Sign out" : "Create an account"}</button>}
       </section>
     </>
+  );
+}
+
+const clock = (hour: number) => `${((hour + 11) % 12) + 1}${hour < 12 ? "am" : "pm"}`;
+
+/** The app reaching out, rather than waiting to be remembered. */
+function Nudges() {
+  const { account } = useShell();
+  const [state, setState] = useState<Standing | null>(null);
+  const [hours, setHours] = useState<Hours>(savedHours);
+  const [working, setWorking] = useState(false);
+  const [problem, setProblem] = useState("");
+  const look = () => void standing().then(setState);
+  useEffect(look, []);
+
+  const change = async (next: Hours) => {
+    setHours(next);
+    if (!account || !state?.can || !state.on) return;
+    await startNudges(account.id, next).catch((e: Error) => setProblem(e.message));
+  };
+  const turn = async (on: boolean) => {
+    if (!account) return;
+    setWorking(true); setProblem("");
+    try {
+      if (on) await startNudges(account.id, hours);
+      else await stopNudges(account.id);
+      look();
+    } catch (e) { setProblem(e instanceof Error ? e.message : "That didn't work."); }
+    setWorking(false);
+  };
+
+  if (!account) return null;
+  return (
+    <section>
+      <h2>Should I reach out?</h2>
+      {state === null ? <p className="muted">Checking…</p> : !state.can ? (
+        <p className="muted">{state.said}</p>
+      ) : (
+        <>
+          <p className="muted">
+            {state.on
+              ? `Your first quest at ${hours.morning === null ? "no set hour" : clock(hours.morning)}, and how it went at ${hours.evening === null ? "no set hour" : clock(hours.evening)}. Nothing else.`
+              : "I'll send you your first quest in the morning and ask how the day went at night. Nothing else, and nothing when there's nothing to say."}
+          </p>
+          {state.on && (
+            <div className="hours">
+              {(["morning", "evening"] as const).map((part) => (
+                <label key={part}>
+                  <span>{part === "morning" ? "Hand me the day at" : "Ask how it went at"}</span>
+                  <select
+                    value={hours[part] ?? ""}
+                    onChange={(e) => void change({ ...hours, [part]: e.target.value === "" ? null : Number(e.target.value) })}
+                  >
+                    <option value="">Don't</option>
+                    {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{clock(h)}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+          )}
+          <button className="quiet" disabled={working} onClick={() => void turn(!state.on)}>
+            {working ? "One moment…" : state.on ? "Stop reaching out" : `Reach out at ${clock(hours.morning ?? DEFAULT_HOURS.morning!)} and ${clock(hours.evening ?? DEFAULT_HOURS.evening!)}`}
+          </button>
+        </>
+      )}
+      {problem && <p role="alert" className="field-error">{problem}</p>}
+    </section>
   );
 }
 

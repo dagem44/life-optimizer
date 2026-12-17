@@ -1,0 +1,12 @@
+{
+  "name": "Life Optimizer",
+  "short_name": "Life",
+  "description": "The day, written for you, and the proof you're becoming who you said.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#041a24",
+  "theme_color": "#041a24",
+  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

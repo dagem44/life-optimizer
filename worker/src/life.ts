@@ -22,6 +22,10 @@ interface Storage {
 
 const ITEM = "i:";
 const DEVICE = "d:";
+/** Accounts, kept only in the one object the nightly job knows the name of. */
+const WHO = "w:";
+/** What each device has already been told, so nobody is nudged twice for one morning. */
+const TOLD = "t:";
 
 /** A key the app chose for an item, kept recognisable but harmless as a storage key. */
 export const soundKey = (key: unknown): string | null =>
@@ -110,6 +114,95 @@ export class Life {
       return Response.json({ devices: [...all.values()] });
     }
 
+    // The roster. Only the object named for it holds this, so the nightly job has
+    // somewhere to start from without a database.
+    if (url.pathname === "/joined") {
+      const who = soundKey(body?.who);
+      if (who) await this.storage.put(WHO + who, Date.now());
+      return Response.json({ ok: true });
+    }
+    if (url.pathname === "/everyone") {
+      const all = await this.storage.list<number>({ prefix: WHO });
+      return Response.json({ everyone: [...all.keys()].map((k) => k.slice(WHO.length)) });
+    }
+
+    // What this account's devices should hear right now, if anything.
+    if (url.pathname === "/due") {
+      const now = Number(url.searchParams.get("now")) || Date.now();
+      const devices = await this.storage.list<Device>({ prefix: DEVICE });
+      const items = await this.storage.list<Kept>({ prefix: ITEM });
+      const due: Due[] = [];
+      for (const [key, device] of devices) {
+        if (!device?.endpoint || !device.keys) continue;
+        const when = localNow(device.zone, now);
+        if (!when) continue;
+        const kind = device.morning != null && when.hour === device.morning ? "morning"
+          : device.evening != null && when.hour === device.evening ? "evening"
+          : null;
+        if (!kind) continue;
+        const mark = `${TOLD}${key.slice(DEVICE.length)}:${kind}:${when.date}`;
+        if (await this.storage.get(mark)) continue;
+        const say = whatToSay(kind, when.date, items);
+        if (say) due.push({ to: { endpoint: device.endpoint, keys: device.keys }, say, mark, at: key });
+      }
+      return Response.json({ due });
+    }
+
+    // Written only once the push actually went out, so a failed send is retried next hour.
+    if (url.pathname === "/told") {
+      for (const mark of (Array.isArray(body?.marks) ? body.marks : []) as string[]) {
+        if (mark.startsWith(TOLD)) await this.storage.put(mark, Date.now());
+      }
+      for (const at of (Array.isArray(body?.gone) ? body.gone : []) as string[]) {
+        if (at.startsWith(DEVICE)) await this.storage.delete(at);
+      }
+      return Response.json({ ok: true });
+    }
+
     return Response.json({ message: "No such route" }, { status: 404 });
   }
+}
+
+interface Device { endpoint?: string; keys?: { p256dh: string; auth: string }; zone?: string; morning?: number | null; evening?: number | null }
+interface Due { to: { endpoint: string; keys: { p256dh: string; auth: string } }; say: { title: string; body: string; tag: string }; mark: string; at: string }
+
+/** The date and hour where the device is, not where Cloudflare happens to be. */
+export function localNow(zone: string | undefined, now: number): { date: string; hour: number } | null {
+  if (!zone) return null;
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false })
+      .formatToParts(new Date(now));
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+    const hour = Number(get("hour"));
+    return { date: `${get("year")}-${get("month")}-${get("day")}`, hour: hour === 24 ? 0 : hour };
+  } catch { return null; }
+}
+
+interface Quest { time?: string; title?: string; firstStep?: string; done?: boolean; letGo?: boolean }
+interface Plan { kind?: string; focus?: string; quests?: Quest[] }
+
+/**
+ * The whole point of the notification. A nudge that says "open the app" is noise; one
+ * that says the next actual thing is the app doing its job. Nothing to say means silence.
+ */
+export function whatToSay(kind: "morning" | "evening", date: string, items: Map<string, Kept>): Due["say"] | null {
+  const find = (want: string) => {
+    for (const [key, kept] of items) if (key.endsWith(want)) return kept.item as Record<string, unknown>;
+    return null;
+  };
+  const plan = find(`PLAN#${date}`) as Plan | null;
+  const quests = plan?.quests ?? [];
+
+  if (kind === "morning") {
+    const next = quests.find((q) => !q.done && !q.letGo);
+    if (!next?.title) return null;
+    const at = next.time ? `${next.time} · ` : "";
+    return { title: plan?.focus ? `Today: ${plan.focus}` : "Today", body: `${at}${next.title}${next.firstStep ? `. Start with: ${next.firstStep}` : ""}`, tag: `morning-${date}` };
+  }
+
+  // Evening. Nothing to ask about if he never had a day, and nothing to nag about if he already answered.
+  if (find(`DEBRIEF#${date}`)) return null;
+  if (!quests.length) return null;
+  const done = quests.filter((q) => q.done).length;
+  return { title: "How did today go?", body: `${done} of ${quests.length} done. Two minutes and tomorrow gets written.`, tag: `evening-${date}` };
 }

@@ -3,10 +3,15 @@
 // It also holds the account itself, so a phone and a laptop are one life (see life.ts).
 // Nothing anyone writes is ever logged.
 import { Life, soundKey } from "./life.ts";
+import { tell, type Listener } from "./push.ts";
 export { Life };
 
 export interface Env {
   ANTHROPIC_API_KEY: string;
+  /** Public by design: the browser needs it to subscribe. Absent means no notifications. */
+  VAPID_PUBLIC?: string;
+  VAPID_PRIVATE?: string;
+  PUSH_CONTACT?: string;
   PASSCODE: string;
   ALLOWED_ORIGINS: string;
   CHAT_MODEL: string;
@@ -85,6 +90,10 @@ const whatWentWrong = (status: number): [number, string] =>
       : [502, "Claude couldn't answer that. If it keeps happening, check the account has credit"];
 
 export default {
+  async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
+    ctx.waitUntil(rounds(env));
+  },
+
   async fetch(request: Request, env: Env): Promise<Response> {
     const origin = request.headers.get("origin") ?? "";
     const allowed = env.ALLOWED_ORIGINS.split(",").map((o) => o.trim()).includes(origin);
@@ -103,13 +112,20 @@ export default {
     if (!(await samePasscode(given, env.PASSCODE))) return json(401, { message: "That passcode isn't right" });
 
     const path = new URL(request.url).pathname;
-    if (path === "/check" && request.method === "GET") return json(200, { ok: true, model: env.CHAT_MODEL, deepModel: env.DEEP_MODEL, keeps: true });
+    if (path === "/check" && request.method === "GET") {
+      return json(200, { ok: true, model: env.CHAT_MODEL, deepModel: env.DEEP_MODEL, keeps: true, push: pushReady(env) ? env.VAPID_PUBLIC : null });
+    }
 
     // The account's own store. Which life is named by the app, in a header.
     if (path === "/items" || path === "/forget" || path === "/listen") {
       const who = soundKey(request.headers.get("x-life"));
       if (!who) return json(400, { message: "That request didn't say which account it belongs to" });
       const life = env.LIFE.get(env.LIFE.idFromName(who));
+      // A device that wants telling puts its account on the roster, which is the only
+      // way the nightly job knows the account exists.
+      if (path === "/listen") {
+        await roster(env).fetch("https://life/joined", { method: "POST", body: JSON.stringify({ who }) });
+      }
       const inner = path === "/items" ? (request.method === "GET" ? "/pull" : "/push") : path;
       const since = new URL(request.url).searchParams.get("since") ?? "0";
       const answer = await life.fetch(`https://life${inner}?since=${encodeURIComponent(since)}`, {
@@ -172,4 +188,42 @@ export class Usage {
     await this.storage.put("today", { day, all: today.all + 1, deep: today.deep + (use === "deep" ? 1 : 0) });
     return Response.json({ use });
   }
+}
+
+// ---------- Reaching out ----------
+
+const ROSTER = "~everyone";
+const roster = (env: Env) => env.LIFE.get(env.LIFE.idFromName(ROSTER));
+const pushReady = (env: Env): boolean => Boolean(env.VAPID_PUBLIC && env.VAPID_PRIVATE && env.PUSH_CONTACT);
+
+interface Due { to: Listener; say: unknown; mark: string; at: string }
+
+/**
+ * Runs every hour and says nothing almost every time. A device is told at the hour it
+ * asked for, in its own timezone, and only when there's something real to say.
+ */
+export async function rounds(env: Env, now = Date.now()): Promise<{ sent: number; dropped: number }> {
+  if (!pushReady(env)) return { sent: 0, dropped: 0 };
+  const keys = { public: env.VAPID_PUBLIC!, private: env.VAPID_PRIVATE!, who: env.PUSH_CONTACT! };
+  const { everyone } = (await (await roster(env).fetch("https://life/everyone")).json()) as { everyone: string[] };
+
+  let sent = 0;
+  let dropped = 0;
+  for (const who of everyone) {
+    const life = env.LIFE.get(env.LIFE.idFromName(who));
+    const { due } = (await (await life.fetch(`https://life/due?now=${now}`)).json()) as { due: Due[] };
+    if (!due.length) continue;
+    const marks: string[] = [];
+    const gone: string[] = [];
+    for (const one of due) {
+      // One slow push service must not cost the rest of the roster its morning.
+      const told = await tell(one.to, one.say, keys).catch(() => ({ ok: false, gone: false, status: 0 }));
+      if (told.ok) { marks.push(one.mark); sent++; }
+      else if (told.gone) { gone.push(one.at); dropped++; }
+    }
+    if (marks.length || gone.length) {
+      await life.fetch("https://life/told", { method: "POST", body: JSON.stringify({ marks, gone }) });
+    }
+  }
+  return { sent, dropped };
 }

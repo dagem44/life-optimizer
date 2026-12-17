@@ -13,7 +13,12 @@
     // One message uses two calls: the reply, and what it remembers from it.
     "DAILY_CALLS": "800",
     // Nightly talks and debriefs use the deeper model until this runs out, then the everyday one.
-    "DAILY_DEEP_CALLS": "60"
+    "DAILY_DEEP_CALLS": "60",
+    // Who the push services should complain to. Set to your own address.
+    "PUSH_CONTACT": "mailto:nobody@example.com",
+    // From `node worker/keys.mjs`. Public by design: the browser needs it to subscribe.
+    // Its partner goes in as a secret. Empty means notifications stay off.
+    "VAPID_PUBLIC": ""
   },
   "durable_objects": {
     "bindings": [
@@ -22,6 +27,9 @@
       { "name": "LIFE", "class_name": "Life" }
     ]
   },
+  // Hourly, so each device can be told at the hour it asked for, wherever it is.
+  // Almost every run sends nothing.
+  "triggers": { "crons": ["0 * * * *"] },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Usage"] },
     { "tag": "v2", "new_sqlite_classes": ["Life"] }

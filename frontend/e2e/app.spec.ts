@@ -191,6 +191,25 @@ test.describe("the day", () => {
     await now.getByRole("button", { name: "Make it tiny" }).click();
     await expect(now.getByRole("heading")).not.toHaveText(first);
   });
+  test("the first question is asked once, and taking it fills in who he's becoming", async ({ page }) => {
+    await page.goto("./");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await page.getByLabel("Name", { exact: true }).fill("Ada");
+    await page.getByLabel("Email").fill("ada@example.com");
+    await page.getByLabel("Password", { exact: true }).fill("correct-horse-9");
+    await page.getByLabel("Confirm password").fill("correct-horse-9");
+    await page.getByRole("button", { name: "Create account" }).click();
+    const said = "I am someone who finishes what he starts and prays every morning";
+    await page.getByLabel("Who you want to be in a year").fill(said);
+    await page.getByRole("button", { name: "That's it" }).click();
+    // It gets out of the way once answered, and lands where he can edit it.
+    await expect(page.getByRole("button", { name: "Plan my day" })).toBeVisible({ timeout: 20_000 });
+    await open(page, "goals");
+    await expect(page.getByText(said)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Are you becoming that person?" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByText(said)).toBeVisible();
+  });
   test("a new account can plan its first day without any AI", async ({ page }) => {
     await createAccount(page);
     await page.getByRole("button", { name: "Plan my day" }).click();

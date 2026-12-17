@@ -18,6 +18,9 @@ export async function createAccount(page: Page, name = "Riley") {
   await page.getByLabel("Confirm password").fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(heading(page, "Room")).toBeAttached();
+  // Every new account is asked who it wants to become. Most tests aren't about that.
+  const notYet = page.getByRole("button", { name: "Not yet" });
+  if (await notYet.isVisible().catch(() => false)) await notYet.click();
 }
 export async function signIn(page: Page, who: string, pass = password) {
   await page.getByLabel("Name or email").fill(who);

@@ -2,12 +2,15 @@
   "name": "life-optimizer",
   "private": true,
   "type": "module",
-  "workspaces": ["frontend", "worker", "infra"],
+  "workspaces": [
+    "frontend",
+    "worker"
+  ],
   "scripts": {
     "dev": "npm run dev -w frontend",
     "build": "npm run build -w frontend",
-    "test": "npm test -w infra && npm test -w worker && npm test -w frontend",
-    "typecheck": "npm run typecheck -w infra && npm run typecheck -w worker && npm run typecheck -w frontend",
-    "deploy": "npm run deploy -w infra"
+    "test": "npm test -w worker && npm test -w frontend",
+    "typecheck": "npm run typecheck -w worker && npm run typecheck -w frontend",
+    "deploy": "npm run deploy -w worker"
   }
 }

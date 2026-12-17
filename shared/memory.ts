@@ -255,9 +255,19 @@ export function memoryBlock(memory: Memory, facts: MemoryFact[], today: string):
 
 // ---------- The notes it keeps and rewrites itself ----------
 
+/** How the AI refers to its own notes, in the third person, because it is writing about him. */
 export const blockNames: Record<CoreBlock, string> = {
   about: "Who they are", people: "Their people", now: "What's going on now", style: "How they like to be talked to",
   avoid: "What they've turned down, and why",
+};
+/**
+ * The same notes, labelled for the page where he reads them. The AI writes its notes about
+ * him in the third person, because in its own prompt "you" is the AI. So these labels stay
+ * neutral: a possessive would put the label and the note it sits above in different voices.
+ */
+export const yourBlockNames: Record<CoreBlock, string> = {
+  about: "Who you are", people: "People", now: "Right now", style: "How to talk",
+  avoid: "Turned down",
 };
 const BLOCK_MAX = 420;
 

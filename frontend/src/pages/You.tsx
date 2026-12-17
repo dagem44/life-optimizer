@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { blockNames, factLine, forgetFact, forgetPerson, toYou } from "../../../shared/memory.ts";
+import { factLine, forgetFact, forgetPerson, toYou, yourBlockNames } from "../../../shared/memory.ts";
 import { coreBlocks, type Insight, type Person } from "../../../shared/schema.ts";
 import { allSections, hoursSince, matters, orbit, slug, strength } from "../../../shared/world.ts";
 import { Sheet } from "../components/Sheet.tsx";
@@ -28,6 +28,18 @@ export function You() {
     <>
       <header className="page-head"><h1>{day.profile?.name || "You"}</h1></header>
       {account && hasTemporaryPassword(account.id) && <p className="notice unread">This account still has its temporary password. <a href="#/settings">Choose your own</a></p>}
+
+      <Read />
+
+      <section>
+        <div className="row between baseline">
+          <h2>What I think I know</h2>
+          {beliefs.length > 0 && <p className="muted">{beliefs.length} to check</p>}
+        </div>
+        {beliefs.length ? <ul className="beliefs">{beliefs.map((i) => <Belief key={i.id} insight={i} />)}</ul>
+          : <p className="muted">I haven't worked anything out about you yet. Talk to me for a few days and what I conclude lands here, where you can tell me I'm wrong.</p>}
+      </section>
+
       <section>
         <h2>Your orbit</h2>
         <p className="muted">Closer means more time together lately. It only knows what you tell it.</p>
@@ -57,12 +69,6 @@ export function You() {
         )}
       </section>
 
-      <section>
-        <h2>What I think I know</h2>
-        {beliefs.length ? <ul className="beliefs">{beliefs.map((i) => <Belief key={i.id} insight={i} />)}</ul>
-          : <p className="muted">Nothing yet. Talk to me, and what I learn will show up here for you to correct.</p>}
-      </section>
-
       <Remembered />
 
       <section>
@@ -80,23 +86,67 @@ export function You() {
   );
 }
 
-/** Everything it remembers, in plain sight. Anything can be forgotten. */
+/**
+ * The notes the AI writes about him, in its own words, at the top where he'll actually
+ * read them. They're the one thing on this page he didn't write, so they're marked as
+ * another voice rather than set in the same grey as everything else.
+ */
+function Read() {
+  const { day, save } = useDay();
+  const { openTalk, say } = useShell();
+  const { core } = day.memory;
+  const rest = coreBlocks.filter((b) => b !== "about" && core[b]);
+  const clear = (b: (typeof coreBlocks)[number]) => {
+    const before = day.memory;
+    void save({ ...day.memory, core: { ...core, [b]: "" } });
+    say("Note cleared.", () => void save(before));
+  };
+  if (!core.about && !rest.length) {
+    return (
+      <section className="read blank">
+        <h2>What I'd say about you</h2>
+        <p>Nothing yet, because we haven't talked. Tell me something true and I'll start keeping notes, here, where you can read and change them.</p>
+        <button className="primary" onClick={() => openTalk({})}>Tell me something</button>
+      </section>
+    );
+  }
+  return (
+    <section className="read">
+      <h2>What I'd say about you</h2>
+      {core.about && (
+        <div className="read-main">
+          <p>{core.about}</p>
+          {/* Clearing a note is rare and undoable, so it stays out of the way of reading it. */}
+          <button className="erase" onClick={() => clear("about")}>Clear<span className="sr-only"> what I{"'"}d say about you</span></button>
+        </div>
+      )}
+      {rest.length > 0 && (
+        <dl className="read-rest">
+          {rest.map((b) => (
+            <div key={b}>
+              <dt>{yourBlockNames[b]}</dt>
+              <dd>
+                <span>{core[b]}</span>
+                <button className="erase" onClick={() => clear(b)}>Clear<span className="sr-only"> {yourBlockNames[b].toLowerCase()}</span></button>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
+  );
+}
+
+/** His own words, kept where he can take any of them back. */
 function Remembered() {
   const { day, save } = useDay();
   const { say } = useShell();
-  const { facts, core } = day.memory;
-  const notes = coreBlocks.filter((b) => core[b]);
+  const { facts } = day.memory;
   const put = (memory: typeof day.memory, text: string) => { const before = day.memory; void save(memory); say(text, () => void save(before)); };
   return (
     <section>
-      <h2>What I remember</h2>
-      {!facts.length && !notes.length && <p className="muted">Nothing yet. Things you tell me get kept here, where you can see them.</p>}
-      {notes.length > 0 && (
-        <ul className="rows">{notes.map((b) => (
-          <li key={b}><div className="row-main"><strong>{blockNames[b]}</strong><span className="muted">{core[b]}</span></div>
-            <button className="quiet" onClick={() => put({ ...day.memory, core: { ...core, [b]: "" } }, "Note cleared.")}>Clear<span className="sr-only"> {blockNames[b]}</span></button></li>
-        ))}</ul>
-      )}
+      <h2>What you{"'"}ve told me</h2>
+      {!facts.length && <p className="muted">Nothing yet. Anything you tell me is kept here, and you can take any of it back.</p>}
       {facts.length > 0 && (
         <details>
           <summary>{facts.length} {facts.length === 1 ? "thing" : "things"} you told me</summary>

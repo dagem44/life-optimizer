@@ -110,5 +110,31 @@ export function makeLocalStore(accountId?: string): Store {
   };
 }
 
+/** Everything this browser holds for an account, for handing to the server. */
+export const everythingIn = (accountId?: string): Item[] => Object.values(read(nsKey(accountId)));
+
+/**
+ * Takes what another device saved. Photos are left out of what travels, so an incoming
+ * profile must keep the ones already on this device rather than blanking them.
+ */
+export function applyFromServer(accountId: string | undefined, items: Item[]): void {
+  const ns = nsKey(accountId);
+  const here = read(ns);
+  for (const item of items) {
+    if (!item || typeof item !== "object" || typeof (item as { kind?: unknown }).kind !== "string") continue;
+    const key = itemKey(item);
+    const mine = here[key];
+    if (item.kind === "profile" && mine?.kind === "profile" && mine.photos && !hasPhotos(item)) {
+      here[key] = { ...item, photos: mine.photos };
+      continue;
+    }
+    here[key] = item;
+  }
+  write(ns, here);
+}
+
+const hasPhotos = (item: Item): boolean =>
+  item.kind === "profile" && Boolean(item.photos && Object.values(item.photos).some(Boolean));
+
 /** Backwards-compatible guest store (uses old key prefix). */
 export const localStore = makeLocalStore();

@@ -3,6 +3,7 @@ import { soundsLikeCrisis } from "../../../shared/mind.ts";
 import type { Item, Mission, Talk as TalkRecord } from "../../../shared/schema.ts";
 import { tonightTopic } from "../../../shared/world.ts";
 import { aiStatus, connectClaude, connectDirect, disconnectClaude, SERVER_URL, wakeModel, type AiStatus, type Tier } from "../ai/bridge.ts";
+import { syncState } from "../data/sync.ts";
 import { remember, reply } from "../ai/mind.ts";
 import { Icon } from "../components/Icon.tsx";
 import { Orb } from "../components/Orb.tsx";
@@ -172,7 +173,7 @@ export function Talk({ request, onClose }: { request: TalkRequest | null; onClos
           {status !== "checking" && tier === "basic"
             ? <span className="tier-note">Simple brain. No AI model is connected here.</span>
             : status !== "checking" && status?.onlyClaude
-            ? <span className="tier-note">Claude is connected. <button className="link" onClick={() => { disconnectClaude(); check(); }}>Disconnect</button></span>
+            ? <span className="tier-note">Claude is connected. Your account is on it, so this phone and your laptop are the same life.{syncState.trouble ? ` ${syncState.trouble}` : ""} <button className="link" onClick={() => { disconnectClaude(); check(); }}>Disconnect</button></span>
             : tiers.map(([id, name]) => (
               <button key={id} className={choice === id ? "tier-btn active" : "tier-btn"} aria-pressed={choice === id}
                 onClick={() => { setChoice(id); localStorage.setItem(TIER_KEY, id); }}>{name}</button>

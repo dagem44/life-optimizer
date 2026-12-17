@@ -75,6 +75,28 @@ export async function connectClaude(address: string, passcode: string): Promise<
 }
 export const disconnectClaude = () => localStorage.removeItem(SERVER_KEY);
 
+/** Whether there's a server to keep the account on at all. */
+export const serverReady = (): boolean => server() !== null;
+
+/**
+ * Asks his own server for something other than a conversation, saying which account.
+ * Throws with words worth showing him, because sync failures are worth knowing about.
+ */
+export async function serverCall(path: string, init: RequestInit, who: string, wait: number): Promise<Response> {
+  const s = server();
+  if (!s) throw new Error("No server is connected");
+  const res = await fetch(`${s.url}/${path}`, {
+    ...init,
+    headers: { "content-type": "application/json", authorization: `Bearer ${s.passcode}`, "x-life": who },
+    signal: AbortSignal.timeout(wait),
+  });
+  if (!res.ok) {
+    const said = (await res.json().catch(() => ({}))) as { message?: string };
+    throw new Error(said.message ?? `The server said no (${res.status})`);
+  }
+  return res;
+}
+
 const serverFor = (tier: Tier): Server | null => (tier === "cloud" ? server() : null);
 /** Which brain writes something he didn't pick a brain for, like a quest. */
 export const tierFor = (s: AiStatus, local: "fast" | "smart"): Tier => (s.onlyClaude ? "cloud" : local);

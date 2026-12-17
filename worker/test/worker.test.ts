@@ -1,13 +1,36 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { cleanSchema, readAsk, toClaude, Usage, type Env } from "../src/index.ts";
+import { Life } from "../src/life.ts";
 
 const PASS = "a-long-enough-passcode", SITE = "https://dagem44.github.io";
-const makeEnv = (more: Partial<Env> = {}): Env => {
+/** Stands in for Cloudflare's per-object storage, including the bulk put and prefix list. */
+const makeStorage = () => {
   const kept = new Map<string, unknown>();
-  const usage = new Usage({ storage: { get: async <T,>(k: string) => kept.get(k) as T | undefined, put: async (k, v) => void kept.set(k, v) } });
+  return {
+    get: async <T,>(k: string) => kept.get(k) as T | undefined,
+    put: async (k: string | Record<string, unknown>, v?: unknown) => {
+      if (typeof k === "string") kept.set(k, v);
+      else for (const [key, value] of Object.entries(k)) kept.set(key, value);
+    },
+    delete: async (k: string) => kept.delete(k),
+    list: async <T,>(o?: { prefix?: string }) => new Map([...kept].filter(([k]) => k.startsWith(o?.prefix ?? "")) as [string, T][]),
+  };
+};
+const makeEnv = (more: Partial<Env> = {}): Env => {
+  const usage = new Usage({ storage: makeStorage() });
+  const lives = new Map<string, Life>();
   return {
     ANTHROPIC_API_KEY: "secret-key", PASSCODE: PASS, ALLOWED_ORIGINS: `${SITE}, http://localhost:5173`, CHAT_MODEL: "small", DEEP_MODEL: "big",
-    DAILY_CALLS: "3", DAILY_DEEP_CALLS: "1", USAGE: { idFromName: () => 1, get: () => usage }, ...more,
+    DAILY_CALLS: "3", DAILY_DEEP_CALLS: "1", USAGE: { idFromName: () => 1, get: () => usage },
+    LIFE: {
+      idFromName: (n: string) => n,
+      get: (n: unknown) => {
+        const key = String(n);
+        if (!lives.has(key)) lives.set(key, new Life({ storage: makeStorage() }));
+        return lives.get(key)!;
+      },
+    },
+    ...more,
   };
 };
 const ask = (body: unknown, headers: Record<string, string> = {}) =>
@@ -85,5 +108,66 @@ describe("what Claude gets", () => {
     const text = await res.text();
     expect(text).toContain("ANTHROPIC_API_KEY");
     expect(text).not.toContain("inner detail");
+  });
+});
+
+describe("one account, every device", () => {
+  const env = makeEnv();
+  const call = (method: string, path: string, body?: unknown, who = "riley") =>
+    worker.fetch(new Request(`https://w.dev${path}`, {
+      method, headers: { origin: SITE, authorization: `Bearer ${PASS}`, "x-life": who },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    }), env);
+  const save = (items: { key: string; item: unknown }[], who?: string) => call("POST", "/items", { items }, who);
+
+  it("hands a second device everything the first one saved", async () => {
+    await save([{ key: "PROFILE", item: { kind: "profile", name: "Riley" } }, { key: "GOAL#1", item: { kind: "goal", title: "Apply" } }]);
+    const { items, at } = (await (await call("GET", "/items?since=0")).json()) as { items: { kind: string }[]; at: number };
+    expect(items.map((i) => i.kind).sort()).toEqual(["goal", "profile"]);
+    expect(at).toBeGreaterThan(0);
+  });
+
+  it("sends only what changed since the device last looked", async () => {
+    const first = (await (await call("GET", "/items?since=0")).json()) as { at: number };
+    await new Promise((r) => setTimeout(r, 2));
+    await save([{ key: "GOAL#2", item: { kind: "goal", title: "Gym" } }]);
+    const next = (await (await call("GET", `/items?since=${first.at}`)).json()) as { items: { title: string }[] };
+    expect(next.items).toEqual([{ kind: "goal", title: "Gym" }]);
+  });
+
+  it("keeps the newest version of a day, not both", async () => {
+    await save([{ key: "WEIGHT#2026-12-17", item: { lb: 188 } }]);
+    await save([{ key: "WEIGHT#2026-12-17", item: { lb: 187 } }]);
+    const { items } = (await (await call("GET", "/items?since=0")).json()) as { items: { lb?: number }[] };
+    expect(items.filter((i) => i.lb)).toEqual([{ lb: 187 }]);
+  });
+
+  it("never mixes two accounts together", async () => {
+    await save([{ key: "PROFILE", item: { kind: "profile", name: "Ada" } }], "ada");
+    const mine = (await (await call("GET", "/items?since=0")).json()) as { items: { name?: string }[] };
+    expect(mine.items.find((i) => i.name)).toEqual({ kind: "profile", name: "Riley" });
+  });
+
+  it("says which items it refused instead of dropping them in silence", async () => {
+    const res = await save([{ key: "PHOTO", item: { data: "x".repeat(200_000) } }, { key: "GOAL#3", item: { kind: "goal" } }]);
+    expect((await res.json()).refused).toEqual(["PHOTO"]);
+    const { items } = (await (await call("GET", "/items?since=0")).json()) as { items: { kind?: string }[] };
+    expect(items.some((i) => i.kind === "goal")).toBe(true);
+  });
+
+  it("forgets what he asks it to forget", async () => {
+    await call("POST", "/forget", { keys: ["GOAL#1"] });
+    const { items } = (await (await call("GET", "/items?since=0")).json()) as { items: { title?: string }[] };
+    expect(items.some((i) => i.title === "Apply")).toBe(false);
+  });
+
+  it("turns away a request that doesn't say whose life it is", async () => {
+    const res = await worker.fetch(new Request("https://w.dev/items?since=0", { headers: { origin: SITE, authorization: `Bearer ${PASS}` } }), env);
+    expect(res.status).toBe(400);
+  });
+
+  it("still wants the passcode", async () => {
+    const res = await worker.fetch(new Request("https://w.dev/items?since=0", { headers: { origin: SITE, authorization: "Bearer no", "x-life": "riley" } }), env);
+    expect(res.status).toBe(401);
   });
 });

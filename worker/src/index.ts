@@ -1,6 +1,9 @@
 // The server between the app and Claude. It exists so the API key never reaches a browser:
 // the app sends a passcode, this checks it, counts the call, and passes it on with the key.
-// Nothing anyone writes is stored or logged here.
+// It also holds the account itself, so a phone and a laptop are one life (see life.ts).
+// Nothing anyone writes is ever logged.
+import { Life, soundKey } from "./life.ts";
+export { Life };
 
 export interface Env {
   ANTHROPIC_API_KEY: string;
@@ -10,13 +13,17 @@ export interface Env {
   DEEP_MODEL: string;
   DAILY_CALLS: string;
   DAILY_DEEP_CALLS: string;
-  USAGE: { idFromName(name: string): unknown; get(id: unknown): { fetch(url: string): Promise<Response> } };
+  USAGE: Namespace;
+  LIFE: Namespace;
   /** Only for testing against a stand-in. */
   API_URL?: string;
 }
 
 const MAX_CHARS = 60_000;
 const MIN_PASSCODE = 16;
+
+interface Stub { fetch(url: string, init?: RequestInit): Promise<Response> }
+interface Namespace { idFromName(name: string): unknown; get(id: unknown): Stub }
 
 interface Message { role: "system" | "user" | "assistant"; content: string }
 interface Ask { messages: Message[]; format?: unknown; stream: boolean; deep: boolean }
@@ -83,7 +90,7 @@ export default {
     const allowed = env.ALLOWED_ORIGINS.split(",").map((o) => o.trim()).includes(origin);
     const headers: Record<string, string> = {
       vary: "origin", "cache-control": "no-store",
-      ...(allowed ? { "access-control-allow-origin": origin, "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET, POST" } : {}),
+      ...(allowed ? { "access-control-allow-origin": origin, "access-control-allow-headers": "authorization, content-type, x-life", "access-control-allow-methods": "GET, POST" } : {}),
     };
     const json = (status: number, data: unknown) => new Response(JSON.stringify(data), { status, headers: { ...headers, "content-type": "application/json" } });
 
@@ -96,7 +103,22 @@ export default {
     if (!(await samePasscode(given, env.PASSCODE))) return json(401, { message: "That passcode isn't right" });
 
     const path = new URL(request.url).pathname;
-    if (path === "/check" && request.method === "GET") return json(200, { ok: true, model: env.CHAT_MODEL, deepModel: env.DEEP_MODEL });
+    if (path === "/check" && request.method === "GET") return json(200, { ok: true, model: env.CHAT_MODEL, deepModel: env.DEEP_MODEL, keeps: true });
+
+    // The account's own store. Which life is named by the app, in a header.
+    if (path === "/items" || path === "/forget" || path === "/listen") {
+      const who = soundKey(request.headers.get("x-life"));
+      if (!who) return json(400, { message: "That request didn't say which account it belongs to" });
+      const life = env.LIFE.get(env.LIFE.idFromName(who));
+      const inner = path === "/items" ? (request.method === "GET" ? "/pull" : "/push") : path;
+      const since = new URL(request.url).searchParams.get("since") ?? "0";
+      const answer = await life.fetch(`https://life${inner}?since=${encodeURIComponent(since)}`, {
+        method: request.method === "GET" ? "GET" : "POST",
+        ...(request.method === "GET" ? {} : { body: await request.text() }),
+      });
+      return new Response(answer.body, { status: answer.status, headers: { ...headers, "content-type": "application/json" } });
+    }
+
     if (path !== "/chat" || request.method !== "POST") return json(404, { message: "No such route" });
 
     const raw = await request.text();

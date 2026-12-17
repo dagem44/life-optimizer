@@ -15,6 +15,8 @@ export interface Store {
   clearDemo(date: string): Promise<void>;
   /** Everything he has saved, for moving to another device. Local mode only. */
   everything?(): Item[];
+  /** Asks the account for anything another device saved. True when it worked. */
+  refresh?(): Promise<boolean>;
 }
 
 export const remoteConfig = {

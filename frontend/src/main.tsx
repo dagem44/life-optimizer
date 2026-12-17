@@ -9,6 +9,7 @@ import { App } from "./App.tsx";
 import { Caught } from "./components/Caught.tsx";
 import { type Account, clearSession, getSession, setSession } from "./data/accounts.ts";
 import { makeLocalStore } from "./data/local.ts";
+import { synced } from "./data/sync.ts";
 import { isRemote } from "./data/store.ts";
 import { AccountGate } from "./pages/AccountGate.tsx";
 
@@ -19,7 +20,7 @@ function LocalRoot() {
   const [account, setAccount] = useState<Account | "guest" | null>(getSession);
   const id = account && account !== "guest" ? account.id : undefined;
   // One store for as long as the same person is here, so nothing reloads on a redraw.
-  const store = useMemo(() => makeLocalStore(id), [id]);
+  const store = useMemo(() => (id ? synced(makeLocalStore(id), id) : makeLocalStore(id)), [id]);
 
   const enter = (who: Account | "guest") => { setSession(who); setAccount(who); };
   if (account === null) return <AccountGate onSignedIn={enter} onGuest={() => enter("guest")} />;

@@ -15,6 +15,15 @@
     // Nightly talks and debriefs use the deeper model until this runs out, then the everyday one.
     "DAILY_DEEP_CALLS": "60"
   },
-  "durable_objects": { "bindings": [{ "name": "USAGE", "class_name": "Usage" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Usage"] }]
+  "durable_objects": {
+    "bindings": [
+      { "name": "USAGE", "class_name": "Usage" },
+      // One per account: every item they've saved, and the devices that want telling.
+      { "name": "LIFE", "class_name": "Life" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Usage"] },
+    { "tag": "v2", "new_sqlite_classes": ["Life"] }
+  ]
 }

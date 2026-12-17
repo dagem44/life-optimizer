@@ -371,3 +371,22 @@ test("damaged saved data doesn't lock anyone out", async ({ page }) => {
   await expect(page.getByRole("heading").first()).toBeVisible();
   expect(await page.evaluate(() => Object.entries(localStorage).some(([k, v]) => k.endsWith(":damaged") && v === "{broken"))).toBe(true);
 });
+
+test("settings explains how to turn on reaching out, rather than hiding it", async ({ page }) => {
+  await createAccount(page);
+  await page.goto("/#/settings");
+  const section = page.locator("section", { hasText: "Should I reach out?" });
+  await expect(section).toBeVisible();
+  // No server connected yet, so it must say which step comes first instead of a dead switch.
+  await expect(section).toContainText(/Connect Claude first|Add to Home Screen|can't send notifications/);
+  await expect(section.getByRole("button")).toHaveCount(0);
+});
+
+test("the room no longer offers a video feed", async ({ page }) => {
+  await createAccount(page);
+  await page.goto("/#/room");
+  await expect(page.getByRole("button", { name: "TV" })).toHaveCount(0);
+  for (const name of ["People", "Food", "Body", "Reading", "Debrief"]) {
+    await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+});

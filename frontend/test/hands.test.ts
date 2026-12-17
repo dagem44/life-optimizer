@@ -115,3 +115,29 @@ describe("what the AI can actually do", () => {
     expect(withItem(edited, added, true).goals.map((g) => g.id)).toEqual(["g1"]);
   });
 });
+
+describe("the notes it keeps on him", () => {
+  it("rewrites one of its own notes", async () => {
+    const { done, s } = await run("remember_note", { block: "avoid", note: "Ethiopian Orthodox. Doesn't want generic Protestant churches on the map." });
+    expect(s.saved[0]).toMatchObject({ kind: "memory", core: expect.objectContaining({ avoid: "Ethiopian Orthodox. Doesn't want generic Protestant churches on the map." }) });
+    expect(done.result).toContain("turned down");
+  });
+
+  it("leaves the other notes alone", async () => {
+    const memory: Item = { kind: "memory", facts: [], core: { about: "Senior at Temple", people: "", now: "", style: "", avoid: "" }, asked: [], updatedAt: "" };
+    const { s } = await run("remember_note", { block: "now", note: "Job hunting for solutions engineer roles." }, dayOf([...base, memory]));
+    expect((s.saved[0] as { core: Record<string, string> }).core).toMatchObject({ about: "Senior at Temple", now: "Job hunting for solutions engineer roles." });
+  });
+
+  it("won't let an empty note wipe what's there", async () => {
+    const { done, s } = await run("remember_note", { block: "about", note: "   " });
+    expect(s.save).not.toHaveBeenCalled();
+    expect(done.result).toContain("throw away");
+  });
+
+  it("turns away a note block that doesn't exist", async () => {
+    const { done, s } = await run("remember_note", { block: "secrets", note: "something" });
+    expect(s.save).not.toHaveBeenCalled();
+    expect(done.changed).toBe(false);
+  });
+});

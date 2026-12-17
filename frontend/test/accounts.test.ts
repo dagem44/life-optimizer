@@ -25,7 +25,7 @@ describe("accounts on one device", () => {
     startAccount(b.id, "B");
     const [sa, sb] = [makeLocalStore(a.id), makeLocalStore(b.id)];
     await sa.save(weight);
-    await sa.save({ kind: "memory", facts: [], core: { about: "Secret.", people: "", now: "", style: "" }, asked: ["SQ"], updatedAt: "" });
+    await sa.save({ kind: "memory", facts: [], core: { about: "Secret.", people: "", now: "", style: "", avoid: "" }, asked: ["SQ"], updatedAt: "" });
     expect(await sb.loadDay(date)).toMatchObject({ weights: [], goals: [], profile: { name: "B", demoFields: [] }, memory: { asked: [] } });
     expect((await sa.loadDay(date)).memory.core.about).toBe("Secret.");
   });

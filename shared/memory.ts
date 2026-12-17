@@ -257,6 +257,7 @@ export function memoryBlock(memory: Memory, facts: MemoryFact[], today: string):
 
 export const blockNames: Record<CoreBlock, string> = {
   about: "Who they are", people: "Their people", now: "What's going on now", style: "How they like to be talked to",
+  avoid: "What they've turned down, and why",
 };
 const BLOCK_MAX = 420;
 

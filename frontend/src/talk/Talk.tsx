@@ -136,7 +136,7 @@ export function Talk({ request, onClose }: { request: TalkRequest | null; onClos
     setPhase("noticing");
     const { said, asked } = unread.current;
     const { day: d, save: put } = latest.current;
-    const growth = await remember(d, said.join("\n"), asked, askedAbout, tier, signal);
+    const growth = await remember(d, said.join("\n"), asked, askedAbout, tier, signal, tier === "cloud" && !offRecord);
     unread.current = { said: [] };
     for (const item of growth.items) void put(item);
     const before = new Map<string, Item>(d.insights.map((i) => [i.id, i]));

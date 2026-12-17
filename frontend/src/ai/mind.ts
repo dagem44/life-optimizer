@@ -205,7 +205,12 @@ export interface Growth {
 }
 
 /** Everything one message teaches: facts, notes, people, beliefs and missions. Only his words count as evidence. */
-export async function remember(day: DayState, said: string, question: string | undefined, asked: string[], tier: Tier, signal?: AbortSignal): Promise<Growth> {
+/**
+ * `ownNotes` means the AI keeps its own notes with a tool, so the extraction pass must not
+ * also rewrite them. Two writers on the same four lines means whoever ran last wins, and
+ * the one that chose its words deliberately would keep losing to the one that didn't.
+ */
+export async function remember(day: DayState, said: string, question: string | undefined, asked: string[], tier: Tier, signal?: AbortSignal, ownNotes = false): Promise<Growth> {
   const newId = () => crypto.randomUUID();
   const plain = plainFacts(said, question, day.people, day.date, newId);
   const worth = said.trim().split(/\s+/).length >= 4;
@@ -229,7 +234,7 @@ export async function remember(day: DayState, said: string, question: string | u
     (p.subject.toLowerCase() === f.subject.toLowerCase() && (p.predicate === f.predicate || overlap(`${f.predicate} ${f.object}`, p.object) >= 0.6)) ||
     (f.subject === "user" && (f.object.toLowerCase() === p.subject.toLowerCase() || overlap(`${f.predicate} ${f.object}`, p.object) >= 0.6))));
   let memory: Memory = { ...day.memory, facts: mergeFacts(day.memory.facts, [...guessed, ...plain.facts], day.date), updatedAt: new Date().toISOString() };
-  memory = withAsked(applyEdits(memory, extracted.edits, said), asked);
+  memory = withAsked(ownNotes ? memory : applyEdits(memory, extracted.edits, said), asked);
 
   const grown = worth ? await notice({ ...day, people: [...day.people.filter((p) => !plain.people.some((x) => x.id === p.id)), ...plain.people] }, said, question, model, signal, whole) : { insights: [], missions: [], people: [] };
   const people = new Map([...plain.people, ...grown.people].map((p) => [p.id, p]));

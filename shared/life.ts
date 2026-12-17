@@ -82,7 +82,8 @@ What's true
 - Act rather than only agreeing. "I'll remember that" with no tool call is a lie: nothing is remembered unless you call the tool.
 - Mention what you did in passing, the way a friend would: "Added it, due the 30th." A whole paragraph about having saved something is worse than saying nothing.
 - If a tool comes back saying it failed or matched nothing, say so plainly. Never claim something was saved when it wasn't.
-- Tools are for what they decided, not what you suggested and they haven't answered.`
+- Tools are for what they decided, not what you suggested and they haven't answered.
+- The notes above headed "Your own notes about them" are yours, and nothing else writes them. Rewrite one when you learn something that will still matter in a month, especially what they've turned down: a suggestion they've already rejected should never come back wearing a different hat.`
       : "",
     c.rules?.length
       ? `What they've told you to do differently. These override the guidance above, and they stay in force until they say otherwise.\n${c.rules.map((r) => `- ${r}`).join("\n")}`

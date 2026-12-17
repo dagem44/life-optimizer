@@ -7,6 +7,7 @@
 // They are deliberately few. Every tool is something he would otherwise have to stop
 // talking, leave the conversation, and go tap in himself.
 import { AREAS } from "./dayplan.ts";
+import { coreBlocks } from "./schema.ts";
 
 export interface Tool {
   name: string;
@@ -89,6 +90,25 @@ export const TOOLS: Tool[] = [
       type: "object",
       properties: { rule: str("The instruction in his words, as a plain sentence you will be able to follow cold.", 300) },
       required: ["rule"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "remember_note",
+    description:
+      "Rewrite one of your own notes about him. These are the few lines you keep in front of you in every conversation, so put only what will still matter in a month. Use it when you learn something durable: who he is, who matters to him, what he's in the middle of, how he wants to be talked to, or what he has turned down. The note you send REPLACES the current one, so carry over everything from it that's still true. Short and plain, not a list.",
+    input_schema: {
+      type: "object",
+      properties: {
+        block: {
+          type: "string",
+          enum: [...coreBlocks],
+          description:
+            "about: who he is. people: who matters to him. now: what he's in the middle of. style: how he wants to be talked to. avoid: what he's turned down and why, so you never suggest it again.",
+        },
+        note: str("The whole note, rewritten. A few sentences at most.", 600),
+      },
+      required: ["block", "note"],
       additionalProperties: false,
     },
   },

@@ -63,7 +63,7 @@ export function itemKey(item: Item): string {
   }
 }
 
-export const blankMemory: Memory = { kind: "memory", facts: [], core: { about: "", people: "", now: "", style: "" }, asked: [], updatedAt: "" };
+export const blankMemory: Memory = { kind: "memory", facts: [], core: { about: "", people: "", now: "", style: "", avoid: "" }, asked: [], updatedAt: "" };
 export const blankLedger: Ledger = { kind: "ledger", quests: [] };
 
 /** The days he did something himself. Demo records don't count, and neither does just opening the app. */

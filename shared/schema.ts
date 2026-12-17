@@ -255,13 +255,19 @@ export const factSchema = z.object({
   was: z.array(text(300)).max(5).optional(),
 });
 
-export const coreBlocks = ["about", "people", "now", "style"] as const;
+/**
+ * The notes the AI keeps in front of itself. "avoid" is the one it learns the hard way:
+ * what he has turned down and why, so a suggestion he has already rejected never comes
+ * back wearing a different hat.
+ */
+export const coreBlocks = ["about", "people", "now", "style", "avoid"] as const;
 
 export const memorySchema = z.object({
   kind: z.literal("memory"),
   facts: z.array(factSchema).max(300),
   /** Short notes the AI keeps in front of itself at all times, and rewrites itself. */
-  core: z.object({ about: text(600), people: text(600), now: text(600), style: text(600) }),
+  // Defaulted, not required: memory saved before "avoid" existed must still load.
+  core: z.object({ about: text(600), people: text(600), now: text(600), style: text(600), avoid: text(600).default("") }),
   /** Names it has already asked about. It never asks twice. */
   asked: z.array(text(60)).max(200),
   updatedAt: text(40),

@@ -7,7 +7,8 @@
 import { AREAS } from "../../../shared/dayplan.ts";
 import { addDays } from "../../../shared/logic.ts";
 import type { ToolCall } from "../../../shared/mind.ts";
-import type { Area, DayState, Item, Plan } from "../../../shared/schema.ts";
+import { blockNames } from "../../../shared/memory.ts";
+import { coreBlocks, type Area, type DayState, type Item, type Plan } from "../../../shared/schema.ts";
 
 export interface Done { id: string; name: string; result: string; changed: boolean; item?: Item; gone?: Item }
 
@@ -22,6 +23,7 @@ export function withItem(day: DayState, item: Item, gone = false): DayState {
     case "goal": return { ...day, goals: swap(day.goals, item) };
     case "person": return { ...day, people: swap(day.people, item) };
     case "rule": return { ...day, rules: swap(day.rules, item) };
+    case "memory": return { ...day, memory: item };
     case "plan": return { ...day, plan: item };
     case "weight": return { ...day, weights: [...day.weights.filter((w) => w.date !== item.date), item] };
     default: return day;
@@ -95,6 +97,15 @@ export async function useTool(call: ToolCall, day: DayState, save: (item: Item) 
         const already = day.rules.find((r) => same(r.text, text));
         if (already) return said(`He already told you that: "${already.text}". It's already in force.`);
         return put({ kind: "rule", id: crypto.randomUUID(), text, made: day.date }, `Saved: "${text}". It now goes at the top of every message, so follow it from here on.`);
+      }
+
+      case "remember_note": {
+        const block = String(i.block) as (typeof coreBlocks)[number];
+        if (!(coreBlocks as readonly string[]).includes(block)) return said("There's no note by that name.");
+        const note = tidy(i.note, 600);
+        if (!note) return said("An empty note would throw away what's already there. Nothing changed.");
+        if (same(day.memory.core[block], note)) return said("That note already says this.");
+        return put({ ...day.memory, core: { ...day.memory.core, [block]: note }, updatedAt: new Date().toISOString() }, `Rewrote your "${blockNames[block]}" note.`);
       }
 
       case "drop_rule": {

@@ -286,3 +286,4 @@ iframe.tall { aspect-ratio: 9 / 16; max-height: 70dvh; width: auto; margin: auto
   .cards > li { opacity: 1; scale: 1; }
 }
 @media (max-height: 43rem) { .now-card p:not(.tag) { display: none; } .room canvas { inset: 0 0 10rem; height: calc(100% - 10rem); } }
+.now-card textarea { width: 100%; margin-top: 0.25rem; }

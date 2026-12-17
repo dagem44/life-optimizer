@@ -141,6 +141,7 @@ function QuestLog({ plan }: { plan: Plan }) {
                   <strong>{q.title}</strong>
                   <span>{q.detail}</span>
                   <small>{areaNames[q.area]}{q.minutes ? `, about ${feels(q.minutes)}` : ""}{q.done && !q.doneAt ? ", let go" : ""}</small>
+                  {q.why && (q === current || all) && <span className="why">{q.why}</span>}
                 </span>
               </label>
               {q === current && <button className="quiet start" onClick={() => setFocus(q)}>Start, 2 min</button>}

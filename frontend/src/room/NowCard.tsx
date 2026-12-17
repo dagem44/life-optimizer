@@ -50,6 +50,29 @@ export function useQuests(plan: Plan | null) {
   };
 }
 
+/** The one question the whole app aims at. Asked once, in the Room, never as a form to fill in. */
+function Becoming({ onSkip }: { onSkip: () => void }) {
+  const { day, save } = useDay();
+  const [text, setText] = useState("");
+  const profile = day.profile!;
+  const keep = () => {
+    void save({ ...profile, identity: text.trim().slice(0, 4000), identityDate: profile.identityDate, demoFields: profile.demoFields.filter((f) => f !== "identity") });
+  };
+  return (
+    <section className="now-card" aria-label="Who you want to become">
+      <p className="tag">Before I play this right</p>
+      <h2>Who are you trying to become?</h2>
+      <p>A year from now. Write it like it's already true, with something someone else could check. Everything I plan from here aims at this.</p>
+      <label className="sr-only" htmlFor="becoming">Who you want to be in a year</label>
+      <textarea id="becoming" rows={3} maxLength={4000} value={text} placeholder="I am someone who…" onChange={(e) => setText(e.target.value)} />
+      <div className="actions">
+        <button className="primary" disabled={text.trim().length < 10} onClick={keep}>That's it</button>
+        <button className="quiet" onClick={onSkip}>Not yet</button>
+      </div>
+    </section>
+  );
+}
+
 export function NowCard({ onWorld }: { onWorld: () => void }) {
   const { day, run } = useDay();
   const { openTalk, showMission } = useShell();
@@ -59,6 +82,7 @@ export function NowCard({ onWorld }: { onWorld: () => void }) {
   const [small, setSmall] = useState<string | null>(null);
   const [greeted, setGreeted] = useState(false);
   const [planning, setPlanning] = useState(false);
+  const [skipped, setSkipped] = useState(false);
 
   const plan = day.plan && jobState(day.plan) === "ready" ? day.plan : null;
   const { finish, letGo, later } = useQuests(plan);
@@ -72,6 +96,10 @@ export function NowCard({ onWorld }: { onWorld: () => void }) {
   const sun = daylight(base.lat, base.lon, new Date());
   const late = real && minutesIntoDay(real.time) <= minutesIntoDay(clock);
   const topic = tonightTopic(day.insights, day.date);
+
+  const profile = day.profile;
+  const blank = profile !== null && (!profile.identity.trim() || profile.demoFields.includes("identity"));
+  if (blank && !skipped && !plan && !gone) return <Becoming onSkip={() => setSkipped(true)} />;
 
   if (gone && !greeted) {
     return (
@@ -89,6 +117,7 @@ export function NowCard({ onWorld }: { onWorld: () => void }) {
       <section className="now-card" aria-label="Right now">
         <p className="tag">{late ? "Now" : `Next, ${until(clock, real.time)}`}{plan.demo ? ", demo plan" : ""}{low ? ", low-battery version" : ""}</p>
         <h2>{quest.title}</h2>
+        {real.why && <p className="why">{real.why}</p>}
         {quest === real ? <p className="first-step"><span>First</span>{first}</p> : <p>{quest.detail}</p>}
         {stuck ? (
           <div className="actions ways" role="group" aria-label="Other ways">
@@ -128,7 +157,7 @@ export function NowCard({ onWorld }: { onWorld: () => void }) {
       <p>{finished ? topic.why : "I can lay out today in a few small pieces, or find you somewhere to go."}</p>
       <div className="actions">
         {finished ? <button className="primary" onClick={() => openTalk({ tonight: true })}>Talk</button>
-          : <button className="primary" disabled={planning} onClick={async () => { setPlanning(true); await run((s, date) => s.makePlan(date)); setPlanning(false); }}>{planning ? "One second…" : "Plan my day"}</button>}
+          : <button className="primary" disabled={planning} onClick={async () => { setPlanning(true); await run((s, date) => s.makePlan(date)); setPlanning(false); }}>{planning ? "Thinking it through…" : "Plan my day"}</button>}
         <button className="quiet" onClick={onWorld}>Go somewhere</button>
       </div>
       {sun && <p className="sun">{sun}</p>}

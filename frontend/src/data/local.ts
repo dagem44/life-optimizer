@@ -2,10 +2,9 @@
 // Each account gets its own namespace so multiple users stay isolated.
 import { demoItems } from "../../../shared/demo.ts";
 import { addDays, blankProfile, buildDay, itemKey, withoutDemo } from "../../../shared/logic.ts";
-import { buildPlan } from "../../../shared/plan.ts";
 import type { Item } from "../../../shared/schema.ts";
 import { appToday, clockNow } from "../lib/dates.ts";
-import { writeDebrief } from "./coach.ts";
+import { writeDebrief, writePlan } from "./coach.ts";
 import { readOldMemory } from "./memStore.ts";
 import type { Store } from "./store.ts";
 
@@ -93,10 +92,12 @@ export function makeLocalStore(accountId?: string): Store {
     async startDebrief(date, answers) {
       const day = await this.loadDay(date);
       const reply = await writeDebrief(day, answers);
-      put(ns, buildPlan(day, addDays(date, 1)), { kind: "debrief", date, status: "ready", answers, ...reply });
+      put(ns, { kind: "debrief", date, status: "ready", answers, ...reply });
+      put(ns, await writePlan(day, addDays(date, 1)));
     },
     async makePlan(date) {
-      put(ns, buildPlan(await this.loadDay(date), date, date === appToday() ? clockNow() : undefined));
+      const day = await this.loadDay(date);
+      put(ns, await writePlan(day, date, date === appToday() ? clockNow() : undefined));
     },
     everything: () => Object.values(read(ns)),
     uploadPhoto: (_slot, photo) => toDataUrl(photo),

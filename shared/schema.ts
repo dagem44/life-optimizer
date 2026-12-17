@@ -57,6 +57,8 @@ export const questSchema = z.object({
   doneAt: z.string().optional(),
   /** What to do in the first two minutes. */
   firstStep: text(200).optional(),
+  /** Why this one, today, in his own life. Written by the model that planned the day. */
+  why: text(300).optional(),
   minutes: z.number().min(1).max(600).optional(),
 });
 

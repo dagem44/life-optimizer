@@ -87,7 +87,7 @@ export function AccountGate({ onSignedIn, onGuest }: Props) {
         <button className="link" onClick={() => file.current?.click()}>Open my account file</button>
         {picker}
         {error && <p role="alert" className="field-error">{error}</p>}
-        <p className="account-note">Everything you save stays in this browser. To use it on another device, save your account file from You and open it there.</p>
+        <p className="account-note">Everything you save stays in this browser. Connect Claude in Talk and your account is kept on your own server too, so your phone and your laptop stay in step.</p>
       </main>
     );
   }

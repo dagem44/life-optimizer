@@ -3,6 +3,7 @@
 // It also holds the account itself, so a phone and a laptop are one life (see life.ts).
 // Nothing anyone writes is ever logged.
 import { Life, soundKey } from "./life.ts";
+import { gather, stale, type Gathered } from "./events.ts";
 import { tell, type Listener } from "./push.ts";
 export { Life };
 
@@ -91,7 +92,8 @@ const whatWentWrong = (status: number): [number, string] =>
 
 export default {
   async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
-    ctx.waitUntil(rounds(env));
+    // Nudges first: a slow events fetch must never cost him his morning.
+    ctx.waitUntil(rounds(env).then(() => refreshEvents(env)));
   },
 
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -114,6 +116,12 @@ export default {
     const path = new URL(request.url).pathname;
     if (path === "/check" && request.method === "GET") {
       return json(200, { ok: true, model: env.CHAT_MODEL, deepModel: env.DEEP_MODEL, keeps: true, push: pushReady(env) ? env.VAPID_PUBLIC : null });
+    }
+
+    // The same for everyone, so it needs no account: what's on near campus.
+    if (path === "/events" && request.method === "GET") {
+      const had = (await (await roster(env).fetch("https://life/events")).json()) as Gathered;
+      return json(200, { events: had.events, at: had.at });
     }
 
     // The account's own store. Which life is named by the app, in a header.
@@ -202,6 +210,19 @@ interface Due { to: Listener; say: unknown; mark: string; at: string }
  * Runs every hour and says nothing almost every time. A device is told at the hour it
  * asked for, in its own timezone, and only when there's something real to say.
  */
+/** Refreshes the shared events, but only when the copy on the shelf has gone off. */
+export async function refreshEvents(env: Env, now = Date.now()): Promise<number> {
+  const shelf = roster(env);
+  const had = (await (await shelf.fetch("https://life/events")).json()) as Gathered;
+  if (!stale(had, now)) return 0;
+  const events = await gather().catch(() => []);
+  // An empty gather means the source moved or went down. Keeping yesterday's beats
+  // showing him an empty map and calling that the truth.
+  if (!events.length) return 0;
+  await shelf.fetch("https://life/events", { method: "POST", body: JSON.stringify({ events }) });
+  return events.length;
+}
+
 export async function rounds(env: Env, now = Date.now()): Promise<{ sent: number; dropped: number }> {
   if (!pushReady(env)) return { sent: 0, dropped: 0 };
   const keys = { public: env.VAPID_PUBLIC!, private: env.VAPID_PRIVATE!, who: env.PUSH_CONTACT! };

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { totalmem } from "node:os";
 import type { Plugin } from "vite";
 import { findStarter } from "./starter.ts";
-import { parseEventPage, parseEventList, type CampusEvent } from "./events.ts";
+import { parseEventPage, parseEventList, type CampusEvent } from "../../shared/events.ts";
 
 const OLLAMA = "http://127.0.0.1:11434";
 const AGENT = "life-optimizer-local/1.0";

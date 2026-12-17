@@ -121,6 +121,13 @@ export class Life {
       if (who) await this.storage.put(WHO + who, Date.now());
       return Response.json({ ok: true });
     }
+    // Campus events: one copy, shared, because they're the same for everyone.
+    if (url.pathname === "/events") {
+      if (request.method === "GET") return Response.json((await this.storage.get("shelf:events")) ?? { at: 0, events: [] });
+      await this.storage.put("shelf:events", { at: Date.now(), events: Array.isArray(body?.events) ? body.events : [] });
+      return Response.json({ ok: true });
+    }
+
     if (url.pathname === "/everyone") {
       const all = await this.storage.list<number>({ prefix: WHO });
       return Response.json({ everyone: [...all.keys()].map((k) => k.slice(WHO.length)) });

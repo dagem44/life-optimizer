@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { gather, stale } from "../src/events.ts";
 import { localNow, whatToSay } from "../src/life.ts";
 import { base64url as b64, sealFor, signedAs, tell, type Listener } from "../src/push.ts";
 
@@ -142,4 +143,40 @@ describe("deciding whether to say anything at all", () => {
   it("reads midnight as hour zero", () => {
     expect(localNow("UTC", Date.parse("2026-12-17T00:15:00Z"))?.hour).toBe(0);
   });
+});
+
+describe("the campus events on the shelf", () => {
+  it("keeps yesterday's rather than showing an empty map", () => {
+    const had = { at: Date.parse("2026-12-16T06:00:00Z"), events: [] };
+    expect(stale(had, Date.parse("2026-12-17T06:00:00Z"))).toBe(true);
+    expect(stale(had, Date.parse("2026-12-16T12:00:00Z"))).toBe(false);
+    expect(stale(null, Date.now())).toBe(true);
+  });
+
+  it("asks the source for a list, then each event, then where it is", async () => {
+    const asked: string[] = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (u: string) => {
+      const url = String(u);
+      asked.push(url);
+      if (url.endsWith("/events")) return new Response('<a href="/events/2026-12-18/open-mic"></a>');
+      if (url.includes("nominatim")) return new Response(JSON.stringify([{ lat: "39.98", lon: "-75.15" }]));
+      return new Response(`<html><title>Open mic | Temple Now</title>
+        <div class="page__calendar-event__recur-date"><time>December 18, 2026 7:00 pm // 9:00 pm</time></div>
+        <div class="page__calendar-event__location">Student Center // 1755 N 13th St // Philadelphia, PA<span>See Map</span></div>
+        </html>`);
+    }) as typeof fetch;
+    const found = await gather();
+    globalThis.fetch = real;
+    expect(asked[0]).toBe("https://now.temple.edu/events");
+    expect(asked[1]).toBe("https://now.temple.edu/events/2026-12-18/open-mic");
+    expect(asked[2]).toContain("nominatim");
+    expect(found).toEqual([expect.objectContaining({
+      title: "Open mic",
+      url: "https://now.temple.edu/events/2026-12-18/open-mic",
+      venue: "Student Center",
+      address: "1755 N 13th St, Philadelphia, PA",
+      lat: 39.98, lon: -75.15,
+    })]);
+  }, 15_000);
 });

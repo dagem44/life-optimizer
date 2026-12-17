@@ -126,7 +126,21 @@ export const readPage = (url: string) => call<{ title: string; text: string }>("
 export const findVideos = (query: string) => call<{ available: boolean; results: { title: string; url: string }[] }>("videos", { query });
 
 export interface NearbyEvent { title: string; url: string; venue: string; address: string; startsAt: string; endsAt: string; about: string; lat: number; lon: number }
-export const campusEvents = () => (import.meta.env.DEV ? call<{ events: NearbyEvent[] }>("events").then((r) => r.events) : Promise.resolve([]));
+/**
+ * What's on near campus. His own server gathers this daily, so the live site has it;
+ * before there was a server this only ever worked on his Mac.
+ */
+export async function campusEvents(): Promise<NearbyEvent[]> {
+  const s = server();
+  if (s) {
+    const found = await askServer(s, "events", { signal: AbortSignal.timeout(8000) })
+      .then((r) => (r.ok ? (r.json() as Promise<{ events: NearbyEvent[] }>) : null))
+      .catch(() => null);
+    if (found?.events?.length) return found.events;
+  }
+  if (import.meta.env.DEV) return call<{ events: NearbyEvent[] }>("events").then((r) => r.events).catch(() => []);
+  return [];
+}
 
 /** Loads the model into memory so the first reply doesn't wait for it. */
 export const wakeModel = () => chatRequest({ messages: [], model: "fast" }).catch(() => undefined);

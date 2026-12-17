@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanQuery, mightNeedLookup, oneQuestion, readNoticed, unbacked, withoutSentences, soundsLikeCrisis } from "../../shared/mind.ts";
 import { isOwnApp, isPublicAddress, pageText } from "../server/ai.ts";
-import { parseEventPage, philadelphia } from "../server/events.ts";
+import { parseEventPage, philadelphia } from "../../shared/events.ts";
 
 describe("what leaves the device", () => {
   it("never includes his name or his people's names", () => {

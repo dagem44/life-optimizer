@@ -6,6 +6,7 @@ import type { Plan, Quest } from "../../../shared/schema.ts";
 import { areaNames, DemoTag } from "../components/ui.tsx";
 import { Focus } from "../components/Focus.tsx";
 import { Icon } from "../components/Icon.tsx";
+import { Sheet } from "../components/Sheet.tsx";
 import { Battery } from "../components/Lights.tsx";
 import { useDay } from "../data/DayContext.tsx";
 import { burst } from "../lib/anim.ts";
@@ -107,6 +108,7 @@ function QuestLog({ plan }: { plan: Plan }) {
   const { finish } = useQuests(plan);
   const [all, setAll] = useState(false);
   const [focus, setFocus] = useState<Quest | null>(null);
+  const [open, setOpen] = useState<Quest | null>(null);
   const current = oneThing(plan, now);
   const done = plan.quests.filter((q) => q.done).length;
   // A whole day at once is a wall. The next few things are a path.
@@ -134,16 +136,26 @@ function QuestLog({ plan }: { plan: Plan }) {
               {!q.done && minutesIntoDay(q.time) > minutesIntoDay(now) && <small>{until(now, q.time)}</small>}
             </time>
             <div>
-              <label>
-                <input type="checkbox" checked={q.done} onChange={(e) => toggle(q, e.currentTarget.parentElement!)} />
-                <span className="box"><Icon name="check" /></span>
-                <span className="quest-text">
-                  <strong>{q.title}</strong>
-                  <span>{q.detail}</span>
-                  <small>{areaNames[q.area]}{q.minutes ? `, about ${feels(q.minutes)}` : ""}{q.done && !q.doneAt ? ", let go" : ""}</small>
-                  {q.why && (q === current || all) && <span className="why">{q.why}</span>}
-                </span>
-              </label>
+              {/* The box finishes it; the words open it. They used to be one target, so
+                  the natural tap, meaning "tell me more", quietly marked the day's work done. */}
+              <div className="quest-row">
+                <label className="quest-tick">
+                  <input
+                    type="checkbox" checked={q.done}
+                    aria-label={`${q.done ? "Not done yet" : "Done"}: ${q.title}`}
+                    onChange={(e) => toggle(q, e.currentTarget.parentElement!)}
+                  />
+                  <span className="box"><Icon name="check" /></span>
+                </label>
+                <button type="button" className="quest-open" onClick={() => setOpen(q)} aria-haspopup="dialog">
+                  <span className="quest-text">
+                    <strong>{q.title}</strong>
+                    <span>{q.detail}</span>
+                    <small>{areaNames[q.area]}{q.minutes ? `, about ${feels(q.minutes)}` : ""}{q.done && !q.doneAt ? ", let go" : ""}</small>
+                    {q.why && (q === current || all) && <span className="why">{q.why}</span>}
+                  </span>
+                </button>
+              </div>
               {q === current && <button className="quiet start" onClick={() => setFocus(q)}>Start, 2 min</button>}
             </div>
           </li>
@@ -159,6 +171,15 @@ function QuestLog({ plan }: { plan: Plan }) {
             I've read today's plan
           </button>
         </div>
+      )}
+      {open && (
+        <QuestCard
+          quest={open} plan={plan}
+          onClose={() => setOpen(null)}
+          onStart={() => (setOpen(null), setFocus(open))}
+          onFinish={() => (setOpen(null), finish(open))}
+          onLetGo={() => { setOpen(null); void save({ ...plan, quests: plan.quests.map((x) => (x.id === open.id ? { ...x, done: true, doneAt: undefined } : x)) }); }}
+        />
       )}
       {focus && <Focus title={focus.title} first={firstStep(focus)} onClose={() => setFocus(null)} onDone={() => (setFocus(null), finish(focus))} />}
     </section>
@@ -190,5 +211,34 @@ function NoPlan({ state }: { state: string | null }) {
         {state === "failed" ? "Try again" : "Plan my day"}
       </button>
     </section>
+  );
+}
+
+/** Everything about one quest, for the tap that means "tell me more" rather than "done". */
+function QuestCard({ quest, plan, onClose, onStart, onFinish, onLetGo }: {
+  quest: Quest; plan: Plan;
+  onClose: () => void; onStart: () => void; onFinish: () => void; onLetGo: () => void;
+}) {
+  const letGo = quest.done && !quest.doneAt;
+  return (
+    <Sheet title={quest.title} className="quest-card" onClose={onClose}>
+      <p className="quest-when">
+        {formatTime(quest.time)} · {areaNames[quest.area]}
+        {quest.minutes ? ` · about ${feels(quest.minutes)}` : ""}
+        {quest.done ? (letGo ? " · let go" : " · done") : ""}
+      </p>
+      {quest.why && <p className="why">{quest.why}</p>}
+      {quest.detail && <p>{quest.detail}</p>}
+      <p className="first-step"><strong>Start with</strong> {firstStep(quest)}</p>
+      {!quest.done && (
+        <div className="quest-actions">
+          <button className="primary" onClick={onStart}>Start, 2 min</button>
+          <button className="quiet" onClick={onFinish}>Mark it done</button>
+          {/* Letting go is a choice, not a failure: the app never counts it against him. */}
+          <button className="link" onClick={onLetGo}>Let it go today</button>
+        </div>
+      )}
+      {plan.focus && <p className="muted">Today's focus: {plan.focus}</p>}
+    </Sheet>
   );
 }

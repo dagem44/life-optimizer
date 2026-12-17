@@ -70,8 +70,8 @@
 .quests time small { display: block; font: 400 0.875rem/1.4 "Onest Variable", sans-serif; color: var(--muted); }
 .quests .start { margin: 0 0 0.875rem 3.25rem; }
 .quests .now > div { background: var(--surface); border-radius: 24px 24px 24px 8px; }
-.quests .now > div label { background: none; }
-.quests .now label::after { display: none; }
+.quests .now > div .quest-row { background: none; }
+.quests .now .quest-row::after { display: none; }
 
 details.notice { display: block; }
 details.notice > summary { padding: 0; color: var(--ink); font-weight: 600; }

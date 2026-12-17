@@ -390,3 +390,26 @@ test("the room no longer offers a video feed", async ({ page }) => {
     await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
   }
 });
+
+test("reading a quest doesn't finish it; only the box does", async ({ page }) => {
+  await createAccount(page);
+  await page.getByRole("button", { name: "Plan my day" }).click();
+  await expect(page.getByRole("region", { name: "Right now" }).getByRole("button", { name: "Start, 2 min" })).toBeVisible({ timeout: 30_000 });
+  await open(page, "day");
+
+  const first = page.locator(".quests li").first();
+  const tick = first.getByRole("checkbox");
+  const title = await first.locator(".quest-text strong").innerText();
+
+  // The natural tap, meaning "tell me more". It used to mark the day's work done.
+  await first.locator(".quest-open").click();
+  const card = page.getByRole("dialog");
+  await expect(card.getByRole("heading", { name: title })).toBeVisible();
+  await expect(card.getByText("Start with")).toBeVisible();
+  await card.getByRole("button", { name: "Close" }).click().catch(() => page.keyboard.press("Escape"));
+  await expect(tick).not.toBeChecked();
+
+  // The box still does what a box does.
+  await tick.check();
+  await expect(tick).toBeChecked();
+});

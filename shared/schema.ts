@@ -205,6 +205,18 @@ export const personSchema = z.object({
   intro: text(300).optional(),
 });
 
+/**
+ * A standing instruction he gave in his own words: "stop asking me a question every time".
+ * It goes at the top of every message after, which is the only way a change of manner
+ * sticks instead of fading once the chat scrolls past it.
+ */
+export const ruleSchema = z.object({
+  kind: z.literal("rule"),
+  id,
+  text: text(300),
+  made: date,
+});
+
 export const talkSchema = z.object({
   kind: z.literal("talk"),
   date,
@@ -299,6 +311,7 @@ export const itemSchema = z.discriminatedUnion("kind", [
   missionSchema,
   sectionSchema,
   personSchema,
+  ruleSchema,
   talkSchema,
   worldSchema,
   memorySchema,
@@ -320,6 +333,7 @@ export type Insight = z.infer<typeof insightSchema>;
 export type Mission = z.infer<typeof missionSchema>;
 export type Section = z.infer<typeof sectionSchema>;
 export type Person = z.infer<typeof personSchema>;
+export type Rule = z.infer<typeof ruleSchema>;
 export type Talk = z.infer<typeof talkSchema>;
 export type World = z.infer<typeof worldSchema>;
 export type MemoryFact = z.infer<typeof factSchema>;
@@ -352,6 +366,8 @@ export interface DayState {
   /** Only the sections he changed or added. See allSections() in shared/world.ts. */
   sections: Section[];
   people: Person[];
+  /** What he has told the AI to do differently, oldest first. */
+  rules: Rule[];
   talk: Talk | null;
   world: World;
   memory: Memory;

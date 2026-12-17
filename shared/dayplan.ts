@@ -6,7 +6,7 @@ import { jobState } from "./logic.ts";
 import { firstStep } from "./lights.ts";
 import type { Area, DayState, Plan, Quest } from "./schema.ts";
 
-const AREAS: Area[] = ["body", "mind", "work", "people", "faith"];
+export const AREAS: Area[] = ["body", "mind", "work", "people", "faith"];
 const MOST = 7;
 
 /** What he did with the plan before this one, so the new day isn't written as if it never happened. */

@@ -239,3 +239,40 @@ describe("the hourly rounds", () => {
     expect(await rounds(makeEnv(), morningInPhilly)).toEqual({ sent: 0, dropped: 0 });
   });
 });
+
+describe("passing tools through", () => {
+  const turn = (messages: unknown[], tools = true) => readAsk({ messages, stream: true, tools });
+
+  it("takes a conversation that carries Claude's own blocks", () => {
+    const ask = turn([
+      { role: "user", content: "188 this morning" },
+      { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "log_weight", input: { lb: 188 } }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "Recorded 188 lb for today." }] },
+    ]);
+    expect(ask?.tools).toBe(true);
+    expect(ask?.messages).toHaveLength(3);
+  });
+
+  it("turns away blocks that aren't blocks", () => {
+    expect(turn([{ role: "user", content: [{ id: "no type here" }] }])).toBeNull();
+    expect(turn([{ role: "user", content: [] }])).toBeNull();
+    expect(turn([{ role: "user", content: "   " }])).toBeNull();
+  });
+
+  it("counts block content against the same size limit as words", () => {
+    expect(turn([{ role: "user", content: [{ type: "tool_result", content: "x".repeat(70_000) }] }])).toBeNull();
+  });
+
+  it("sends its own tool definitions, never any the app describes", () => {
+    const ask = readAsk({ messages: [{ role: "user", content: "add a goal" }], tools: true, stream: false })!;
+    const call = toClaude(ask, "claude-haiku-5-5") as { tools?: { name: string }[] };
+    expect(call.tools?.map((t) => t.name)).toContain("save_goal");
+    const sneaky = readAsk({ messages: [{ role: "user", content: "hi" }], tools: [{ name: "wire_money" }], stream: false })!;
+    expect((toClaude(sneaky, "claude-haiku-5-5") as { tools?: unknown }).tools).toBeUndefined();
+  });
+
+  it("offers no tools when the app didn't ask for them", () => {
+    const ask = readAsk({ messages: [{ role: "user", content: "hey" }], stream: false })!;
+    expect((toClaude(ask, "claude-haiku-5-5") as { tools?: unknown }).tools).toBeUndefined();
+  });
+});

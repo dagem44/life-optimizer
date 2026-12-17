@@ -1,5 +1,5 @@
-// Small pure helpers shared by the browser and the Lambdas.
-import type { DayState, Debrief, Food, Goal, Health, Insight, Item, Ledger, Memory, Mission, Person, Plan, Profile, Reflection, Section, Talk, Weight, World } from "./schema.ts";
+// Small pure helpers shared by the browser and the server.
+import type { DayState, Debrief, Food, Goal, Health, Insight, Item, Ledger, Memory, Mission, Person, Plan, Profile, Reflection, Rule, Section, Talk, Weight, World } from "./schema.ts";
 
 /** Calendar arithmetic on YYYY-MM-DD strings, independent of time zone. */
 export function addDays(date: string, days: number): string {
@@ -50,6 +50,8 @@ export function itemKey(item: Item): string {
       return `SECTION#${item.id}`;
     case "person":
       return `PERSON#${item.id}`;
+    case "rule":
+      return `RULE#${item.id}`;
     case "world":
       return "WORLD";
     case "memory":
@@ -179,6 +181,7 @@ export function buildDay(date: string, items: Item[], photoUrls: DayState["photo
         .sort((a, b) => b.date.localeCompare(a.date))[0] ?? null,
     photoUrls,
     insights: items.filter((i): i is Insight => i.kind === "insight"),
+    rules: items.filter((i): i is Rule => i.kind === "rule").sort((a, b) => a.made.localeCompare(b.made)),
     missions: items.filter((i): i is Mission => i.kind === "mission"),
     sections: items.filter((i): i is Section => i.kind === "section"),
     people: items.filter((i): i is Person => i.kind === "person"),

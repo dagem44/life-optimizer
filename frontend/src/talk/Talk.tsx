@@ -116,7 +116,8 @@ export function Talk({ request, onClose }: { request: TalkRequest | null; onClos
       const answer = await reply(latest.current.day, history, offRecord ? undefined : day.talk?.topic, {
         search: (what) => { setSearching(what); setPhase("searching"); },
         text: (soFar) => { setPhase("thinking"); setLive(soFar); },
-      }, control.signal, tier);
+        // Off the record means off the record: nothing it hears there may write to his life.
+      }, control.signal, tier, offRecord ? undefined : { save: latest.current.save, remove });
       setLive("");
       setSearching("");
       keep([...history, answer.message]);

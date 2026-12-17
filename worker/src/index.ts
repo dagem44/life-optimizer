@@ -3,6 +3,7 @@
 // It also holds the account itself, so a phone and a laptop are one life (see life.ts).
 // Nothing anyone writes is ever logged.
 import { Life, soundKey } from "./life.ts";
+import { TOOLS } from "../../shared/tools.ts";
 import { gather, stale, type Gathered } from "./events.ts";
 import { tell, type Listener } from "./push.ts";
 export { Life };
@@ -31,8 +32,19 @@ const MIN_PASSCODE = 16;
 interface Stub { fetch(url: string, init?: RequestInit): Promise<Response> }
 interface Namespace { idFromName(name: string): unknown; get(id: unknown): Stub }
 
-interface Message { role: "system" | "user" | "assistant"; content: string }
-interface Ask { messages: Message[]; format?: unknown; stream: boolean; deep: boolean }
+/** A turn is either plain words or, once tools are in play, Claude's own content blocks. */
+type Said = string | { type: string }[];
+interface Message { role: "system" | "user" | "assistant"; content: Said }
+interface Ask { messages: Message[]; format?: unknown; stream: boolean; deep: boolean; tools: boolean }
+
+/** Blocks are passed back and forth untouched, so only their shape is checked. */
+const soundSaid = (said: unknown): said is Said =>
+  typeof said === "string"
+    ? said.trim().length > 0
+    : Array.isArray(said) && said.length > 0 && said.length <= 40 &&
+      said.every((b) => b && typeof b === "object" && typeof (b as { type?: unknown }).type === "string");
+
+const sizeOf = (said: Said) => (typeof said === "string" ? said.length : JSON.stringify(said).length);
 
 /** Checks what the app sent. Null when it isn't a conversation. */
 export function readAsk(body: unknown): Ask | null {
@@ -40,11 +52,11 @@ export function readAsk(body: unknown): Ask | null {
   if (!b || !Array.isArray(b.messages) || !b.messages.length || b.messages.length > 80) return null;
   let size = b.format ? JSON.stringify(b.format).length : 0;
   for (const m of b.messages) {
-    if (!m || !["system", "user", "assistant"].includes(m.role) || typeof m.content !== "string" || !m.content.trim()) return null;
-    size += m.content.length;
+    if (!m || !["system", "user", "assistant"].includes(m.role) || !soundSaid(m.content)) return null;
+    size += sizeOf(m.content);
   }
   if (size > MAX_CHARS || b.messages.at(-1)!.role !== "user") return null;
-  return { messages: b.messages, format: b.format, stream: b.stream === true, deep: b.deep === true };
+  return { messages: b.messages, format: b.format, stream: b.stream === true, deep: b.deep === true, tools: b.tools === true };
 }
 
 /** Claude wants every object closed, and doesn't take list lengths. The app checks lengths itself. */
@@ -63,7 +75,7 @@ export function cleanSchema(schema: unknown): unknown {
 
 export function toClaude(ask: Ask, model: string) {
   // Claude takes its instructions apart from the conversation, and a conversation that opens with the person.
-  const system = ask.messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
+  const system = ask.messages.filter((m) => m.role === "system" && typeof m.content === "string").map((m) => m.content as string).join("\n\n");
   const talk = ask.messages.filter((m) => m.role !== "system");
   if (talk[0]!.role === "assistant") talk.unshift({ role: "user", content: "(opens the app)" });
   return {
@@ -72,6 +84,9 @@ export function toClaude(ask: Ask, model: string) {
     max_tokens: ask.deep ? 6000 : 3000,
     ...(system ? { system } : {}),
     messages: talk,
+    // The definitions live here, not in the app: a browser may ask for tools, never
+    // describe them. That keeps what Claude is offered to what this server will honour.
+    ...(ask.tools ? { tools: TOOLS } : {}),
     output_config: { effort: ask.deep ? "medium" : "low", ...(ask.format ? { format: { type: "json_schema", schema: cleanSchema(ask.format) } } : {}) },
   };
 }

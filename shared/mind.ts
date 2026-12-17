@@ -5,6 +5,12 @@ import { placeNames } from "./places.ts";
 import { placeTypes, type Insight, type Person, type PlaceType, type Section } from "./schema.ts";
 import { strength, type Noticed } from "./world.ts";
 
+/** A tool call Claude asked for, and the answer the app gives back. */
+export interface ToolCall { id: string; name: string; input: Record<string, unknown> }
+export interface ToolBlock { type: string; [key: string]: unknown }
+/** Like a ModelMessage, but a turn in a tool conversation may carry blocks instead of words. */
+export type TurnMessage = { role: "system" | "user" | "assistant"; content: string | ToolBlock[] };
+
 export interface ModelMessage {
   role: "system" | "user" | "assistant";
   content: string;

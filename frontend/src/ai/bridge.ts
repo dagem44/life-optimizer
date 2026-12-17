@@ -1,5 +1,5 @@
 // The browser's side of frontend/server/ai.ts.
-import type { ModelMessage, Source } from "../../../shared/mind.ts";
+import type { ModelMessage, Source, ToolBlock, ToolCall, TurnMessage } from "../../../shared/mind.ts";
 
 const headers = { "content-type": "application/json", "x-life-optimizer": "1" };
 
@@ -145,9 +145,9 @@ export async function campusEvents(): Promise<NearbyEvent[]> {
 export const wakeModel = () => chatRequest({ messages: [], model: "fast" }).catch(() => undefined);
 
 /** `deep` asks for the stronger model, where there is one. */
-function chatRequest(body: { messages: ModelMessage[]; format?: unknown; stream?: boolean; model: Tier; deep?: boolean }, signal?: AbortSignal): Promise<Response> {
+function chatRequest(body: { messages: TurnMessage[]; format?: unknown; stream?: boolean; model: Tier; deep?: boolean; tools?: boolean }, signal?: AbortSignal): Promise<Response> {
   const s = serverFor(body.model);
-  if (s) return askServer(s, "chat", { method: "POST", signal, body: JSON.stringify({ messages: body.messages, format: body.format, stream: body.stream === true, deep: body.deep === true }) });
+  if (s) return askServer(s, "chat", { method: "POST", signal, body: JSON.stringify({ messages: body.messages, format: body.format, stream: body.stream === true, deep: body.deep === true, tools: body.tools === true }) });
   const model = direct();
   if (!model) return fetch("/ai/chat", { method: "POST", headers, body: JSON.stringify(body), signal });
   return fetch(`${DIRECT}/api/chat`, {
@@ -193,4 +193,73 @@ export async function streamReply(messages: ModelMessage[], onText: (soFar: stri
     }
     if (done) return text.trim();
   }
+}
+
+/**
+ * One turn of a conversation that may use tools. Words still arrive as they're written,
+ * so he watches it think; anything it wants to *do* is collected and handed back for the
+ * app to carry out. Only Claude does this; the small local models get no tools.
+ */
+export async function streamTurn(
+  messages: TurnMessage[],
+  onText: (soFar: string) => void,
+  signal: AbortSignal,
+  deep = false,
+): Promise<{ text: string; calls: ToolCall[]; blocks: ToolBlock[] }> {
+  const res = await chatRequest({ messages, stream: true, model: "cloud", deep, tools: true }, signal);
+  if (!res.ok || !res.body) {
+    const why = await res.json().then((d: { message?: string }) => d.message, () => undefined);
+    throw new Error(why ?? "The AI didn't answer");
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let rest = "";
+  let text = "";
+  // Claude sends each block's content as deltas, so a tool's arguments arrive as fragments
+  // of JSON that are only valid once the block closes.
+  const building = new Map<number, { id: string; name: string; json: string }>();
+  const calls: ToolCall[] = [];
+  const blocks: ToolBlock[] = [];
+
+  const close = (at: number) => {
+    const made = building.get(at);
+    if (!made) return;
+    building.delete(at);
+    let input: Record<string, unknown> = {};
+    try { input = made.json.trim() ? (JSON.parse(made.json) as Record<string, unknown>) : {}; } catch { return; }
+    calls.push({ id: made.id, name: made.name, input });
+    blocks.push({ type: "tool_use", id: made.id, name: made.name, input });
+  };
+
+  for (;;) {
+    const { value, done } = await reader.read();
+    rest += value ?? "";
+    const lines = rest.split("\n");
+    rest = done ? "" : lines.pop()!;
+    for (const line of lines) {
+      const part = line.trim().replace(/^data:\s*/, "");
+      if (!part || part === "[DONE]" || part[0] !== "{") continue;
+      const data = JSON.parse(part) as {
+        type?: string; index?: number; error?: string | object;
+        content_block?: { type?: string; id?: string; name?: string };
+        delta?: { type?: string; text?: string; partial_json?: string };
+      };
+      if (data.error) throw new Error(typeof data.error === "string" ? data.error : "The AI stopped partway. Try again");
+      const at = data.index ?? 0;
+      if (data.type === "content_block_start" && data.content_block?.type === "tool_use") {
+        building.set(at, { id: data.content_block.id ?? "", name: data.content_block.name ?? "", json: "" });
+      } else if (data.delta?.type === "input_json_delta") {
+        const made = building.get(at);
+        if (made) made.json += data.delta.partial_json ?? "";
+      } else if (data.type === "content_block_stop") {
+        close(at);
+      } else if (data.delta?.type === "text_delta") {
+        text += data.delta.text ?? "";
+        onText(text.trimStart());
+      }
+    }
+    if (done) break;
+  }
+  for (const at of [...building.keys()]) close(at);
+  if (text.trim()) blocks.unshift({ type: "text", text: text.trim() });
+  return { text: text.trim(), calls, blocks };
 }

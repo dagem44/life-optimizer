@@ -103,6 +103,14 @@ export class City {
       }
       return best;
     };
+    // The solid dot is between about 1.6 and 6 pixels across depending on zoom, so a fixed
+    // 12-pixel reach meant a card appeared whenever the cursor was merely near the map.
+    // Hovering now means hovering the dot, with two pixels of grace. Clicking stays
+    // forgiving, because a click is deliberate and a miss is annoying.
+    const dotAt = (zoom: number) => {
+      const along = Math.min(1, Math.max(0, (zoom - 12) / 5));
+      return 1 + along * 2.6 + (0.6 + along * 1.8);
+    };
     this.map.on("click", (e) => { const place = nearest(e.point, 18); if (place) on.place(place); });
     let frame = 0, over: Place | null = null;
     this.map.on("mousemove", (e) => {
@@ -111,7 +119,7 @@ export class City {
       frame = requestAnimationFrame(() => {
         frame = 0;
         if (this.gone) return;
-        const place = nearest(point, 12);
+        const place = nearest(point, dotAt(this.map.getZoom()) + 2);
         if (place === over) return;
         over = place;
         this.map.getCanvas().style.cursor = place ? "pointer" : "";

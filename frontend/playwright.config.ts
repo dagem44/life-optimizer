@@ -18,6 +18,8 @@ export default defineConfig({
     { name: "app", testMatch: "app.spec.ts", use: { viewport: desktop } },
     { name: "layout", testMatch: "layout.spec.ts", use: { viewport: desktop } },
     { name: "map", testMatch: "map.spec.ts", use: { viewport: desktop } },
+    { name: "world", testMatch: "world.spec.ts", use: { viewport: desktop } },
+    { name: "world-phone", testMatch: "world.spec.ts", use: { viewport: phone, hasTouch: true, isMobile: true } },
     { name: "room", testMatch: "room.spec.ts", use: { viewport: phone, hasTouch: true, isMobile: true } },
     { name: "layout-phone", testMatch: "layout.spec.ts", use: { viewport: phone, hasTouch: true, isMobile: true } },
     { name: "phone", testMatch: "phone.spec.ts", use: { viewport: phone, hasTouch: true, isMobile: true } },

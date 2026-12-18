@@ -63,11 +63,19 @@ async function live(browser, person, n) {
       opened++;
       await page.clock.setSystemTime(new Date(start + d * DAY));
 
-      // A new day has to be asked for. Look where a person would.
+      // A new day has to be asked for. Do what a person does: clear whatever the app
+      // puts in front of you first, then look for the way in.
       let asked = false;
+      let already = false;
       for (const where of ["#/room", "#/today"]) {
         await page.goto(`${SITE}/${where}`, { waitUntil: "domcontentloaded" });
         await page.waitForTimeout(700);
+        // Coming back after a gap, it says hello before it says anything else.
+        const hello = page.getByRole("button", { name: "Show me one thing" });
+        if (await hello.isVisible().catch(() => false)) {
+          await hello.click();
+          await page.waitForTimeout(600);
+        }
         const plan = page.getByRole("button", { name: /Plan my day|Plan today|Make a plan/i }).first();
         if (await plan.isVisible().catch(() => false)) {
           await plan.click();
@@ -75,8 +83,10 @@ async function live(browser, person, n) {
           asked = true;
           break;
         }
+        // A day already under way has no plan button, and shouldn't.
+        if (await page.locator(".quests li, .now-card").first().isVisible().catch(() => false)) already = true;
       }
-      if (!asked) note(person.name, d, "wanted a plan for the day and found no button offering one");
+      if (!asked && !already) note(person.name, d, "wanted a plan for the day and found no way to ask for one");
 
       await page.goto(`${SITE}/#/today`, { waitUntil: "domcontentloaded" });
       await page.waitForTimeout(700);

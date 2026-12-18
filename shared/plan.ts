@@ -47,7 +47,12 @@ export function buildPlan(day: DayState, date: string, now?: string): Plan {
     at("23:00", "body", "Lights out", "Plug your phone in across the room.", 5),
   ];
   // Planned in the middle of the day, only what's still ahead counts. Nothing starts out late.
-  const quests = all.filter((q): q is Quest => q !== null && (!now || q.time > now));
+  const ahead = all.filter((q): q is Quest => q !== null && (!now || q.time > now));
+  // Except at the end of one. Opening this at eleven at night used to hand back an empty
+  // day, or a single line telling him to go to bed: the worst possible first impression
+  // from something that promises to plan his day. What's left of a night is still a
+  // night, so the short things get re-timed to now and the rest waits for tomorrow.
+  const quests = !now || ahead.length >= 3 ? ahead : tonight(all, now);
   const usesDemo = goals.slice(0, 2).some((g) => g.demo);
   return {
     kind: "plan", date, status: "ready", quests,
@@ -95,4 +100,33 @@ ${memory}
 Their answers tonight:
 ${answers.map((a) => `Q: ${a.question}\nA: ${a.answer}`).join("\n")}
 Name one thing that went right, using their own words. Name the one thing that would have changed the day most, without shame. Use only numbers written above. Never say a streak was broken. End with one sentence about tomorrow.`;
+}
+
+/** How long until the day rolls over, in minutes. The day ends at 4am, not midnight. */
+const leftTonight = (now: string) => {
+  const [h = 0, m = 0] = now.split(":").map(Number);
+  return (28 - h) * 60 - m;
+};
+
+/**
+ * What's worth doing with the end of an evening. Short things only: nobody is starting
+ * twenty-five minutes of hard work at midnight, and offering it is how an app teaches
+ * someone to ignore it.
+ */
+function tonight(all: (Quest | null)[], now: string): Quest[] {
+  const left = leftTonight(now);
+  // Short, and something that belongs to an evening. "Water, light, and up" is a fine
+  // quest at half seven and an absurd one at half eleven, and an app that suggests it
+  // teaches him it isn't paying attention.
+  const short = all.filter((q): q is Quest => q !== null && (q.minutes ?? 30) <= 20 && q.time >= "14:00");
+  const [h = 0, m = 0] = now.split(":").map(Number);
+  let at = h * 60 + m + 10;
+  const out: Quest[] = [];
+  for (const q of short) {
+    if (out.length >= 3 || (q.minutes ?? 10) + 10 > left) break;
+    const when = at % 1440;
+    out.push({ ...q, time: `${String(Math.floor(when / 60)).padStart(2, "0")}:${String(when % 60).padStart(2, "0")}` });
+    at += (q.minutes ?? 10) + 15;
+  }
+  return out;
 }

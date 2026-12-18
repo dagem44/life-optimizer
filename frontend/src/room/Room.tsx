@@ -49,13 +49,17 @@ export function Room({ active, go }: { active: boolean; go: (page: string) => vo
       room.current = makeRoom(canvas.current!, (spot, x, y, show) => {
         const el = labels.current[spot];
         if (!el) return;
-        // Turning the room can carry a thing out of frame, behind the camera, or up under
-        // the lights where its label can't be read. The label goes with it: everywhere
-        // these lead to is also on the You page and the dock.
-        el.hidden = !show || y < clearTop.current;
-        if (el.hidden) return;
+        // Out of frame or behind the camera and the label goes with it; everywhere these
+        // lead to is also on the You page and the dock. Up under the lights is different:
+        // at the angle the room opens at, one of them sits there, and hiding it by
+        // default takes away a way in. Nudged down it still points at roughly the right
+        // thing and can still be read.
+        el.hidden = !show;
+        if (!show) return;
         const w = el.offsetWidth, full = canvas.current?.clientWidth ?? 0;
-        el.style.transform = `translate(${Math.max(8, Math.min(x - w / 2, full - w - 8))}px, ${y - el.offsetHeight / 2}px)`;
+        const floor = (canvas.current?.clientHeight ?? 0) - el.offsetHeight / 2 - 8;
+        const at = Math.max(clearTop.current, Math.min(y, floor));
+        el.style.transform = `translate(${Math.max(8, Math.min(x - w / 2, full - w - 8))}px, ${at - el.offsetHeight / 2}px)`;
       });
       return () => (room.current?.destroy(), void (room.current = null));
     } catch {

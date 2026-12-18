@@ -64,8 +64,12 @@ export function Room({ active, go }: { active: boolean; go: (page: string) => vo
       </div>
       <button className="glass round write" onClick={capture} aria-label="Write something down"><Icon name="pen" /></button>
       <LightRow onOpen={() => setLit(true)} />
-      <WeekCard />
-      <NowCard onWorld={() => go("world")} />
+      {/* One column, not two pinned cards: the letter sits above what he's doing next
+          rather than on top of it. */}
+      <div className="room-bottom">
+        <WeekCard />
+        <NowCard onWorld={() => go("world")} />
+      </div>
       {lit && <LightsSheet go={go} onClose={() => setLit(false)} />}
     </div>
   );
@@ -81,14 +85,17 @@ function WeekCard() {
   if (!review) return null;
   return (
     <aside className="week glass">
-      <h2>Your week</h2>
-      <p>{review.said}</p>
-      {review.next.length > 0 && (
-        <>
-          <h3>This coming week</h3>
-          <ul>{review.next.map((n) => <li key={n}>{n}</li>)}</ul>
-        </>
-      )}
+      {/* The letter scrolls; "Got it" does not, so it is never cut in half at the fold. */}
+      <div className="week-body">
+        <h2>Your week</h2>
+        <p>{review.said}</p>
+        {review.next.length > 0 && (
+          <>
+            <h3>This coming week</h3>
+            <ul>{review.next.map((n) => <li key={n}>{n}</li>)}</ul>
+          </>
+        )}
+      </div>
       <button className="quiet" onClick={() => void save({ ...review, read: true })}>Got it</button>
     </aside>
   );

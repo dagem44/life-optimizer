@@ -1,31 +1,27 @@
 import { chromium } from "@playwright/test";
-const SITE = "http://localhost:5173";
-const PASS = "a-long-enough-password";
 const b = await chromium.launch({ channel: "chrome" });
-const p = await (await b.newContext()).newPage();
-p.on("pageerror", (e) => console.log("ERROR:", e.message.slice(0, 120)));
-await p.clock.install({ time: new Date("2027-01-04T08:30:00") });
-await p.clock.resume();
-await p.goto(SITE, { waitUntil: "networkidle" });
+const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+await p.goto("http://localhost:4173", { waitUntil: "networkidle" });
+await p.getByRole("button", { name: "Create account" }).first().click();
+await p.getByLabel("Name", { exact: true }).fill("P");
+await p.getByLabel("Email").fill(`p${Date.now()}@example.com`);
+await p.getByLabel("Password", { exact: true }).fill("a-long-enough-password");
+await p.getByLabel("Confirm password").fill("a-long-enough-password");
 await p.getByRole("button", { name: "Create account" }).click();
-await p.getByLabel("Name", { exact: true }).fill("Sam");
-await p.getByLabel("Email").fill("sam@example.com");
-await p.getByLabel("Password", { exact: true }).fill(PASS);
-await p.getByLabel("Confirm password").fill(PASS);
-await p.getByRole("button", { name: "Create account" }).click();
-await p.waitForTimeout(2500);
-console.log("1. keys:", (await p.evaluate(() => Object.keys(localStorage))).join(", "));
-const first = p.getByRole("button", { name: "Not yet" });
-console.log("2. asked who he's becoming:", await first.isVisible().catch(() => false));
-if (await first.isVisible().catch(() => false)) await first.click();
-await p.waitForTimeout(600);
-console.log("3. room says:", (await p.locator("main, .room").first().innerText().catch(() => "(nothing)")).replace(/\n/g, " | ").slice(0, 220));
-const plan = p.getByRole("button", { name: "Plan my day" });
-console.log("4. Plan my day visible:", await plan.isVisible().catch(() => false));
-if (await plan.isVisible().catch(() => false)) { await plan.click(); await p.waitForTimeout(6000); }
-await p.goto(`${SITE}/#/today`, { waitUntil: "domcontentloaded" });
+await p.waitForTimeout(1800);
+const skip = p.getByRole("button", { name: "Not yet" });
+if (await skip.isVisible().catch(() => false)) await skip.click();
 await p.waitForTimeout(1500);
-console.log("5. day page:", (await p.locator("main").innerText()).replace(/\n/g, " | ").slice(0, 200));
-console.log("6. checkboxes:", await p.locator('.quests input[type="checkbox"]').count());
-console.log("7. keys now:", (await p.evaluate(() => Object.keys(localStorage))).join(", "));
+console.log(await p.evaluate(() => {
+  const w = document.querySelector(".write");
+  if (!w) return "no .write";
+  const cs = getComputedStyle(w), r = w.getBoundingClientRect();
+  return JSON.stringify({
+    rect: { left: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width) },
+    position: cs.position, right: cs.right, left: cs.left, inset: cs.inset,
+    offsetParent: w.offsetParent?.className ?? String(w.offsetParent),
+    parent: w.parentElement?.className,
+    parentW: Math.round(w.parentElement.getBoundingClientRect().width),
+  }, null, 1);
+}));
 await b.close();

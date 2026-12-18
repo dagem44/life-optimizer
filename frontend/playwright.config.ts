@@ -16,6 +16,8 @@ export default defineConfig({
   use: { channel: "chrome", baseURL: live ?? built, trace: "retain-on-failure", screenshot: "only-on-failure" },
   projects: [
     { name: "app", testMatch: "app.spec.ts", use: { viewport: desktop } },
+    { name: "layout", testMatch: "layout.spec.ts", use: { viewport: desktop } },
+    { name: "layout-phone", testMatch: "layout.spec.ts", use: { viewport: phone, hasTouch: true, isMobile: true } },
     { name: "phone", testMatch: "phone.spec.ts", use: { viewport: phone, hasTouch: true, isMobile: true } },
     // The rest need this Mac: a local model, and an account file that is never published.
     ...(live ? [] : [

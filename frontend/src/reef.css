@@ -42,6 +42,15 @@ input, textarea, select { border-radius: 16px; background: var(--sunken); }
 ::view-transition-new(root) { animation: open 0.55s cubic-bezier(0.2, 0.75, 0.2, 1); }
 @keyframes open { from { clip-path: circle(0 at var(--x) var(--y)); } to { clip-path: circle(150vmax at var(--x) var(--y)); } }
 .dock { view-transition-name: dock; }
+/* Everything the Room floats above the dock, in one column. Two separately pinned cards
+   is what put the week letter on top of the now card. */
+.room-bottom {
+  position: absolute; z-index: 5; left: 50%; translate: -50% 0; bottom: calc(var(--dock-clear) + 0.75rem);
+  width: min(27rem, 100vw - 1.25rem); display: grid; gap: 0.625rem; align-content: end;
+  /* Stops short of the lights row above it, so a long letter never reaches up into it. */
+  max-height: calc(100% - var(--dock-clear) - 9.5rem); pointer-events: none;
+}
+.room-bottom > * { pointer-events: auto; }
 ::view-transition-group(dock) { z-index: 10; }
 
 .glass {
@@ -51,8 +60,8 @@ input, textarea, select { border-radius: 16px; background: var(--sunken); }
 
 /* Dock */
 .dock {
-  position: fixed; z-index: 6; left: 50%; translate: -50% 0; bottom: calc(0.75rem + env(safe-area-inset-bottom)); width: min(27rem, 100vw - 1.25rem);
-  display: grid; grid-template-columns: 1fr 1fr 4.75rem 1fr 1fr; align-items: center; height: 4.25rem; padding: 0 0.375rem; border-radius: 999px;
+  position: fixed; z-index: 6; left: 50%; translate: -50% 0; bottom: calc(var(--dock-gap) + env(safe-area-inset-bottom)); width: min(27rem, 100vw - 1.25rem);
+  display: grid; grid-template-columns: 1fr 1fr 4.75rem 1fr 1fr; align-items: center; height: var(--dock-h); padding: 0 0.375rem; border-radius: 999px;
   background: rgb(7 40 52 / 0.86); border: 1px solid rgb(170 245 235 / 0.2); backdrop-filter: blur(22px) saturate(1.6); box-shadow: 0 16px 44px -12px #000;
 }
 .dock a { position: relative; grid-row: 1; display: grid; justify-items: center; align-content: center; gap: 2px; height: 3.5rem; color: var(--muted); font-size: 0.75rem; font-weight: 600; text-decoration: none; border-radius: 999px; transition: color 0.25s; }
@@ -93,7 +102,7 @@ input, textarea, select { border-radius: 16px; background: var(--sunken); }
 .level text { font: 700 14px var(--display); fill: var(--ink); }
 .track-ring, .fill-ring { fill: none; stroke-width: 4; stroke: rgb(255 255 255 / 0.12); }
 .fill-ring { stroke: var(--now); stroke-linecap: round; transition: stroke-dasharray 0.8s; }
-.now-card { position: absolute; left: 50%; translate: -50% 0; width: min(27rem, 100vw - 1.25rem); bottom: calc(6.5rem + env(safe-area-inset-bottom)); display: grid; gap: 0.375rem; padding: 1.125rem 1.25rem 1.25rem; background: linear-gradient(150deg, #12414e, #0b2d39); border: 1px solid rgb(255 179 71 / 0.4); box-shadow: 0 20px 50px -20px #000; }
+.now-card { display: grid; gap: 0.375rem; padding: 1.125rem 1.25rem 1.25rem; background: linear-gradient(150deg, #12414e, #0b2d39); border: 1px solid rgb(255 179 71 / 0.4); box-shadow: 0 20px 50px -20px #000; }
 .now-card .tag { --c: var(--now); }
 .now-card .actions { margin-top: 0.5rem; }
 
@@ -113,11 +122,14 @@ input, textarea, select { border-radius: 16px; background: var(--sunken); }
 .address span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .address em { font-style: normal; font-size: 0.875rem; color: var(--now); flex: none; }
 .address-form { display: grid; gap: 0.75rem; padding: 1rem; border-radius: 28px 28px 28px 8px; }
-.world-tools { display: flex; gap: 0.5rem; align-items: center; }
+.world-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .world-tools .glass { min-height: 2.75rem; border-radius: 999px; display: inline-flex; align-items: center; gap: 0.5rem; padding: 0 1rem; font-size: 0.9375rem; }
 .world-tools .round { width: 2.75rem; padding: 0; justify-content: center; }
 .world-tools .lit { margin-right: auto; font-size: 0.875rem; color: var(--muted); }
 .wheel-button svg { color: var(--c); }
+/* A long section name used to push the round buttons off the right edge. */
+.world-tools .wheel-button { min-width: 0; }
+.world-tools .wheel-button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .world-tools .view-button { font-size: 0.8125rem; font-weight: 700; }
 
@@ -327,7 +339,11 @@ iframe.tall { aspect-ratio: 9 / 16; max-height: 70dvh; width: auto; margin: auto
 
 /* The Sunday letter. It sits above the day because it's about the week behind him,
    and it goes for good once he's read it. */
-.week { position: absolute; inset: auto 1rem 7.5rem; z-index: 6; display: grid; gap: 0.5rem; padding: 1.125rem 1.25rem; max-height: 60vh; overflow: auto; }
+/* The Sunday letter. The text scrolls inside its own body so it never buries what he's
+   meant to do next, while "Got it" stays put below it. Held to the column width so the
+   lines stay readable on a wide screen. */
+.week { display: grid; gap: 0.5rem; padding: 1.125rem 1.25rem; min-height: 0; }
+.week-body { display: grid; gap: 0.5rem; min-height: 0; max-height: min(20rem, 30dvh); overflow: auto; overscroll-behavior: contain; }
 .week h2 { margin: 0; font: 600 1.125rem var(--display); letter-spacing: -0.02em; }
 .week h3 { margin: 0.25rem 0 0; font-size: 0.9375rem; color: var(--muted); font-weight: 600; }
 .week p { margin: 0; text-wrap: pretty; }

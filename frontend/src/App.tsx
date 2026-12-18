@@ -33,10 +33,17 @@ const pages: Record<string, [string, ComponentType]> = {
 };
 const pageNames: Record<string, string> = { day: "Day", you: "You" };
 
+/** Other words for the same screen, so a typed or bookmarked link lands where he meant. */
+const otherNames: Record<string, string> = {
+  today: "day", plan: "day", reading: "mentality", read: "mentality", mind: "mentality",
+  home: "room", map: "world", me: "you", profile: "you", weight: "body", account: "settings",
+};
+
 const pageFromHash = () => {
   // "#/food/greek yogurt" opens Food with that already typed in.
-  const name = location.hash.replace(/^#\/?/, "").split("/")[0]!;
-  return name === "today" ? "day" : name === "room" || name === "world" || name in pages ? name : "room";
+  const raw = location.hash.replace(/^#\/?/, "").split("/")[0]!;
+  const name = otherNames[raw] ?? raw;
+  return name === "room" || name === "world" || name in pages ? name : "room";
 };
 
 function usePage(): string {

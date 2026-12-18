@@ -9,7 +9,8 @@ import { addDays } from "../../../shared/logic.ts";
 import type { ToolCall } from "../../../shared/mind.ts";
 import { blockNames } from "../../../shared/memory.ts";
 import { allSections } from "../../../shared/world.ts";
-import { coreBlocks, type Area, type DayState, type Item, type Plan } from "../../../shared/schema.ts";
+import { coreBlocks } from "../../../shared/lists.ts";
+import type { Area, DayState, Item, Plan } from "../../../shared/schema.ts";
 
 export interface Done { id: string; name: string; result: string; changed: boolean; item?: Item; gone?: Item }
 

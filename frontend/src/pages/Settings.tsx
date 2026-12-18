@@ -13,16 +13,18 @@ export function Settings() {
   return (
     <>
       <header className="page-head"><h1>Settings</h1></header>
-      <Nudges />
-      <Push />
-      <HealthSection />
-      {account && <Password id={account.id} />}
-      {account && <Backup />}
+      {/* First, not last. Signing out is what you open Settings looking for, and it was
+          the bottom of a page you had to scroll past five other things to reach. */}
       <section>
         <h2>{account ? "Signed in" : "Looking around"}</h2>
         <p className="muted">{account ? `${account.username}, ${account.email}. This account lives in this browser.` : "You're using made-up data as a guest. Make an account to start your own."}</p>
         {signOut && <button className="quiet" onClick={signOut}>{account ? "Sign out" : "Create an account"}</button>}
       </section>
+      <Nudges />
+      <Push />
+      <HealthSection />
+      {account && <Password id={account.id} />}
+      {account && <Backup />}
     </>
   );
 }

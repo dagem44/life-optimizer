@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { placeNames } from "../../../shared/places.ts";
-import { placeTypes, type PlaceType, type Section } from "../../../shared/schema.ts";
+import { placeTypes, type PlaceType } from "../../../shared/lists.ts";
+import type { Section } from "../../../shared/schema.ts";
 import { slug } from "../../../shared/world.ts";
 import { Icon, isIcon } from "../components/Icon.tsx";
 import { Sheet } from "../components/Sheet.tsx";

@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { blank, record } from "../../../shared/done.ts";
 import { factLine, forgetFact, forgetPerson, toYou, yourBlockNames } from "../../../shared/memory.ts";
-import { coreBlocks, type Insight, type Person } from "../../../shared/schema.ts";
+import { coreBlocks } from "../../../shared/lists.ts";
+import type { Insight, Person } from "../../../shared/schema.ts";
 import { allSections, hoursSince, matters, orbit, slug, strength } from "../../../shared/world.ts";
 import { Sheet } from "../components/Sheet.tsx";
 import { hasTemporaryPassword } from "../data/accounts.ts";
@@ -70,6 +72,8 @@ export function You() {
       </section>
 
       <Remembered />
+
+      <Done />
 
       <section>
         <h2>Your build</h2>
@@ -242,5 +246,55 @@ function PersonSheet({ person: p, onClose }: { person: Person; onClose: () => vo
         </div>
       </form>
     </Sheet>
+  );
+}
+
+const areaNames: Record<string, string> = { body: "Body", mind: "Mind", work: "Work", people: "People", faith: "Faith" };
+
+/**
+ * The record of what he actually did. No streaks: one missed day shouldn't read as a
+ * failure, and a broken streak is the most common reason people stop opening these apps.
+ * Counts, not percentages, because "eleven things" lands and "40% complete" doesn't.
+ */
+function Done() {
+  const { day } = useDay();
+  const r = record(day);
+  if (blank(r)) {
+    return (
+      <section>
+        <h2>What you{"'"}ve done</h2>
+        <p className="muted">Nothing finished yet. Everything you tick off lands here, and it only ever goes up.</p>
+      </section>
+    );
+  }
+  return (
+    <section className="done">
+      <h2>What you{"'"}ve done</h2>
+      <ul className="tally">
+        <li><strong>{r.quests}</strong><span>{r.quests === 1 ? "thing finished" : "things finished"}</span></li>
+        <li><strong>{r.showedUp}</strong><span>{r.showedUp === 1 ? "day you showed up" : "days you showed up"}</span></li>
+        <li><strong>{r.went.length}</strong><span>{r.went.length === 1 ? "place you went" : "places you went"}</span></li>
+      </ul>
+      <p className="muted">
+        Level {r.level}{r.thisWeek ? `, and ${r.thisWeek} of it this week` : ""}
+        {r.since ? `. Counting since ${shortDate(r.since)}.` : "."}
+      </p>
+      {r.goals.length > 0 && (
+        <>
+          <h3>Goals you finished</h3>
+          <ul className="rows">{r.goals.map((g) => (
+            <li key={g.title}><div className="row-main"><strong>{g.title}</strong><span className="muted">{areaNames[g.area] ?? g.area}</span></div></li>
+          ))}</ul>
+        </>
+      )}
+      {r.went.length > 0 && (
+        <details>
+          <summary>Where you actually went</summary>
+          <ul className="rows">{r.went.map((m) => (
+            <li key={`${m.title}${m.date}`}><div className="row-main"><strong>{m.title}</strong><span className="muted">{[m.place, shortDate(m.date)].filter(Boolean).join(" · ")}</span></div></li>
+          ))}</ul>
+        </details>
+      )}
+    </section>
   );
 }

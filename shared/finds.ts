@@ -5,7 +5,7 @@
 // These come from the web, so each one carries the page it came from and the app shows
 // that link. A find he can't check is a rumour.
 import type { Item, Memory, PlaceType, Section } from "./schema.ts";
-import { placeTypes } from "./schema.ts";
+import { placeTypes } from "./lists.ts";
 
 /** Few on purpose: three real things beat ten plausible ones. */
 export const MOST_FINDS = 3;

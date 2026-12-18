@@ -1,6 +1,9 @@
 // The data model. The API validates every write against these schemas, and the
 // frontend imports the types only (so zod never ships to the browser).
 import { z } from "zod";
+// One list of each, kept where the browser can read it without downloading zod.
+import { coreBlocks, placeTypes } from "./lists.ts";
+export { coreBlocks, placeTypes };
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -124,11 +127,6 @@ export const reflectionSchema = z.object({
 });
 
 /** The kinds of place a section can show and a mission can ask for. See shared/places.ts. */
-export const placeTypes = [
-  "worship", "library", "cafe", "food", "nightlife", "museum", "gallery", "theatre", "music", "cinema", "park",
-  "view", "gym", "courts", "climbing", "pool", "books", "community", "campus", "bank", "work", "thrift", "market",
-  "dealer", "garage", "fuel", "bikes", "maker",
-] as const;
 export const placeTypeSchema = z.enum(placeTypes);
 
 const point = { lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) };
@@ -281,12 +279,6 @@ export const factSchema = z.object({
   was: z.array(text(300)).max(5).optional(),
 });
 
-/**
- * The notes the AI keeps in front of itself. "avoid" is the one it learns the hard way:
- * what he has turned down and why, so a suggestion he has already rejected never comes
- * back wearing a different hat.
- */
-export const coreBlocks = ["about", "people", "now", "style", "avoid"] as const;
 
 export const memorySchema = z.object({
   kind: z.literal("memory"),
@@ -361,7 +353,7 @@ export type Food = z.infer<typeof foodSchema>;
 export type Weight = z.infer<typeof weightSchema>;
 export type Debrief = z.infer<typeof debriefSchema>;
 export type Reflection = z.infer<typeof reflectionSchema>;
-export type PlaceType = z.infer<typeof placeTypeSchema>;
+export type { PlaceType } from "./lists.ts";
 export type Insight = z.infer<typeof insightSchema>;
 export type Mission = z.infer<typeof missionSchema>;
 export type Section = z.infer<typeof sectionSchema>;
@@ -372,7 +364,7 @@ export type Talk = z.infer<typeof talkSchema>;
 export type World = z.infer<typeof worldSchema>;
 export type MemoryFact = z.infer<typeof factSchema>;
 export type Memory = z.infer<typeof memorySchema>;
-export type CoreBlock = (typeof coreBlocks)[number];
+export type { CoreBlock } from "./lists.ts";
 export type Health = z.infer<typeof healthSchema>;
 export type Ledger = z.infer<typeof ledgerSchema>;
 export type PlaceQuest = Ledger["quests"][number];

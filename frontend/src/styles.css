@@ -305,3 +305,10 @@ dialog::backdrop { background: rgb(6 14 22 / 0.6); }
 @media (prefers-reduced-motion: reduce) {
   button[aria-label]:has(> svg:only-child)::after, [data-tip][aria-label]::after { transition-duration: 0s; }
 }
+
+/* The tally of what he's actually done. Big numbers, plain words, no percentages. */
+.tally { list-style: none; margin: 0.25rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+.tally li { display: grid; gap: 0.125rem; padding: 0.875rem 0.75rem; border-radius: 14px; background: var(--surface); }
+.tally strong { font: 600 1.75rem/1 var(--display); letter-spacing: -0.03em; }
+.tally span { font-size: 0.8125rem; color: var(--muted); text-wrap: balance; }
+.done h3 { margin: 0.75rem 0 0; font-size: 0.9375rem; color: var(--muted); font-weight: 600; }

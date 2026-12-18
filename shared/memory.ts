@@ -5,7 +5,8 @@
 // Nothing in here calls a model, so every rule can be tested. Model output is treated
 // as a suggestion: a fact or edit that his own words don't support is thrown away.
 import { blankMemory } from "./logic.ts";
-import { coreBlocks, type CoreBlock, type Memory, type MemoryFact, type Person } from "./schema.ts";
+import { coreBlocks, type CoreBlock } from "./lists.ts";
+import type { Memory, MemoryFact, Person } from "./schema.ts";
 
 export type { Memory, MemoryFact } from "./schema.ts";
 

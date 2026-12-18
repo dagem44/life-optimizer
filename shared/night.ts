@@ -8,7 +8,7 @@
 // Nothing here is destructive. Retiring means the drawer, which he can pull back from,
 // and anything he pinned or named himself is left alone.
 import type { Item, Memory, Mission, Plan, PlaceType, Section } from "./schema.ts";
-import { placeTypes } from "./schema.ts";
+import { placeTypes } from "./lists.ts";
 import { slug } from "./world.ts";
 
 /** At most this many go to the drawer in one night, so a bad night can't empty his map. */

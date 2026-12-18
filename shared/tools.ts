@@ -7,7 +7,7 @@
 // They are deliberately few. Every tool is something he would otherwise have to stop
 // talking, leave the conversation, and go tap in himself.
 import { AREAS } from "./dayplan.ts";
-import { coreBlocks } from "./schema.ts";
+import { coreBlocks } from "./lists.ts";
 
 export interface Tool {
   name: string;

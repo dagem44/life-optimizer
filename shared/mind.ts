@@ -2,7 +2,8 @@
 // run on the Mac (Ollama) today and on Bedrock later.
 import { overlap } from "./memory.ts";
 import { placeNames } from "./places.ts";
-import { placeTypes, type Insight, type Person, type PlaceType, type Section } from "./schema.ts";
+import { placeTypes, type PlaceType } from "./lists.ts";
+import type { Insight, Person, Section } from "./schema.ts";
 import { strength, type Noticed } from "./world.ts";
 
 /** A tool call Claude asked for, and the answer the app gives back. */

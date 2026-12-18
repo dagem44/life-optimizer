@@ -58,7 +58,12 @@ main > section, article section { display: grid; gap: 0.75rem; grid-template-col
 .unread-dot { position: absolute; top: 0.45rem; right: calc(50% - 1.05rem); width: 10px; height: 10px; border-radius: 50%; background: var(--now); box-shadow: 0 0 10px var(--now); }
 
 /* Controls */
-button { font: inherit; font-weight: 600; cursor: pointer; border: 0; border-radius: 8px; color: inherit; background: none; touch-action: manipulation; }
+/* Every button used to be semibold, which with semibold headings left three quarters of
+   the text on a screen at 600 or heavier. Weight stops meaning anything when nearly
+   everything has it. The one action that matters on a screen keeps it; the rest step
+   back so it can be seen. */
+button { font: inherit; font-weight: 500; cursor: pointer; border: 0; border-radius: 8px; color: inherit; background: none; touch-action: manipulation; }
+button.primary { font-weight: 600; }
 button:disabled { opacity: 0.5; cursor: default; }
 .primary, .quiet, .danger { min-height: 2.75rem; padding: 0.5rem 1.125rem; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; }
 .primary { background: var(--accent); color: var(--on-accent); }
@@ -270,7 +275,10 @@ dialog::backdrop { background: rgb(6 14 22 / 0.6); }
 .signs li.toward .sign-mark { color: #5ff0d0; }
 .signs li.away .sign-mark { color: var(--accent); }
 .sign-text { display: grid; gap: 0.0625rem; }
-.sign-value { font-variant-numeric: tabular-nums; }
+/* The label told you which row you were on in bold 700 while the number you came for sat
+   in regular weight underneath it. The number is the news; the label is the shelf. */
+.sign-text strong { font-weight: 500; color: var(--muted); font-size: 0.9375rem; }
+.sign-value { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 1.125rem; letter-spacing: -0.01em; }
 .signs small { color: var(--muted); }
 .small { font-size: 0.85rem; }
 

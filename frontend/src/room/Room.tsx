@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { lamp as lampOf } from "../../../shared/lights.ts";
 import { matters, progress } from "../../../shared/world.ts";
+import { arrive } from "../lib/anim.ts";
 import { Aurora } from "../components/Aurora.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { LightRow, LightsSheet } from "../components/Lights.tsx";
@@ -14,12 +15,20 @@ export function Room({ active, go }: { active: boolean; go: (page: string) => vo
   const { day } = useDay();
   const { capture } = useShell();
   const canvas = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const labels = useRef<Partial<Record<Spot, HTMLButtonElement | null>>>({});
   const room = useRef<ReturnType<typeof makeRoom> | null>(null);
   const [flat, setFlat] = useState(false);
   const [lit, setLit] = useState(false);
   const { level, next } = progress(day.missions, day.plans);
   const lamp = lampOf(day).level ?? 0;
+
+  // The one orchestrated moment in the app: walking into the room. Runs after the cards
+  // have had a frame to render, so there is something to raise.
+  useEffect(() => {
+    const id = requestAnimationFrame(() => { if (stage.current) arrive(stage.current); });
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   // How far down the canvas the page's own furniture reaches, measured rather than
   // guessed, so a label never ends up behind the lights or the level badge.
@@ -64,7 +73,7 @@ export function Room({ active, go }: { active: boolean; go: (page: string) => vo
   ];
 
   return (
-    <div className="room">
+    <div className="room" ref={stage}>
       <h1 className="sr-only">Room</h1>
       <Aurora colors={["#1fb5a5", "#ff5d73", "#ffb347"]} opacity={0.14} speed={0.5} />
       <canvas ref={canvas} aria-hidden="true" />

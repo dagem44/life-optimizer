@@ -56,3 +56,31 @@ export function burst(from: HTMLElement) {
   }
   setTimeout(() => host.remove(), 1300);
 }
+
+/**
+ * Opening the app. One sequence, once a session: the level badge and the lights settle
+ * in, then whatever card is waiting rises under them. Scattered entrances on every
+ * element are the thing that reads as generated; a single arrival is what a place feels
+ * like when you walk into it.
+ *
+ * Returns without touching anything when he's asked for less motion, or when he's
+ * already arrived once in this session — the second time is just a tab he came back to.
+ */
+export function arrive(room: HTMLElement) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (sessionStorage.getItem("life-optimizer:arrived")) return;
+  sessionStorage.setItem("life-optimizer:arrived", "1");
+
+  const badge = room.querySelector<HTMLElement>(".level");
+  const vials = [...room.querySelectorAll<HTMLElement>(".lights .vial")];
+  const cards = [...room.querySelectorAll<HTMLElement>(".room-bottom > *")];
+  const line = gsap.timeline({ defaults: { ease: "expo.out" } });
+
+  if (badge) line.fromTo(badge, { opacity: 0, y: -10 }, { opacity: 1, y: 0, duration: 0.5, clearProps: "all" }, 0);
+  if (vials.length) {
+    line.fromTo(vials, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.45, stagger: 0.05, clearProps: "all" }, 0.1);
+  }
+  if (cards.length) {
+    line.fromTo(cards, { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.6, stagger: 0.08, clearProps: "all" }, 0.22);
+  }
+}

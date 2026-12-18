@@ -104,3 +104,62 @@ test.describe("moving around the room", () => {
     }
   });
 });
+
+test.describe("walking into the room", () => {
+  const opacityOf = (page: import("@playwright/test").Page, sel: string) =>
+    page.evaluate((s) => {
+      const el = document.querySelector(s);
+      return el ? Number(getComputedStyle(el).opacity) : null;
+    }, sel);
+
+  /**
+   * Watches from before the app's own script runs and keeps the faintest the level badge
+   * ever got. Anything started after the page loads is too late, and sampling over the
+   * wire is far too slow: one round trip outlasts the visible part of an expo.out tween,
+   * so the first reading already says 1 and the fade looks like it never happened.
+   */
+  const watchFromTheStart = (page: import("@playwright/test").Page) =>
+    page.addInitScript(() => {
+      (window as unknown as { faintest: number }).faintest = 1;
+      const look = () => {
+        const el = document.querySelector(".level");
+        if (el) {
+          const now = Number(getComputedStyle(el).opacity);
+          const w = window as unknown as { faintest: number };
+          if (now < w.faintest) w.faintest = now;
+        }
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+
+  const faintest = (page: import("@playwright/test").Page) =>
+    page.evaluate(() => (window as unknown as { faintest: number }).faintest);
+
+  test("the room arrives when the app opens, and not again on a reload", async ({ page, context }) => {
+    await createAccount(page, "Arriver");
+    // Pages are kept mounted and hidden rather than torn down, so walking between tabs
+    // never re-runs it. Opening the app is a page load, so that is what this tests.
+    const opened = await context.newPage();
+    await watchFromTheStart(opened);
+    await opened.goto("/#/room");
+    await opened.waitForTimeout(1600);
+    expect(await faintest(opened), "the level badge should fade in when the app opens").toBeLessThan(0.9);
+    expect(await opacityOf(opened, ".level"), "and finish at full").toBeCloseTo(1, 1);
+
+    // A reload is the same session carrying on, not a new arrival.
+    await opened.reload();
+    await opened.waitForTimeout(1600);
+    expect(await faintest(opened), "a reload should not replay it").toBeCloseTo(1, 1);
+  });
+
+  test("it stays still for anyone who asked for less motion", async ({ page, context }) => {
+    await createAccount(page, "Still");
+    const quiet = await context.newPage();
+    await quiet.emulateMedia({ reducedMotion: "reduce" });
+    await watchFromTheStart(quiet);
+    await quiet.goto("/#/room");
+    await quiet.waitForTimeout(1600);
+    expect(await faintest(quiet), "nothing should fade for reduced motion").toBeCloseTo(1, 1);
+  });
+});

@@ -40,3 +40,7 @@ playwright-report/
 # iPhone build output
 frontend/ios/App/build/
 screen.png
+
+# The simulation's saved Claude connection. Holds a passcode. Never commit.
+sim/.connection.json
+sim/shots/

@@ -10,11 +10,36 @@
 // test the AI: there is no key here, so every AI path falls back, which is also exactly
 // what someone sees before they set one up.
 import { chromium } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { makePeople } from "./people.mjs";
 
-const COUNT = Number(process.argv[2]) || 3;
-const DAYS = Number(process.argv[3]) || 30;
-const AT_ONCE = Number(process.argv[4]) || 6;
+const args = process.argv.slice(2).filter((a) => a !== "--ai");
+const COUNT = Number(args[0]) || 3;
+const DAYS = Number(args[1]) || 30;
+const AT_ONCE = Number(args[2]) || 6;
+
+/**
+ * With --ai, every simulated life talks to the real Claude, using the connection you
+ * saved yourself with `node sim/connect.mjs`. Nobody running this is asked for the
+ * passcode or ever sees it: it is read from the gitignored file and put straight into
+ * each browser. This costs real money, so it is off unless asked for and capped.
+ */
+const WANTS_AI = process.argv.includes("--ai");
+const MOST_AI_LIVES = Number(process.env.SIM_AI_LIVES) || 5;
+let connection = null;
+if (WANTS_AI) {
+  try {
+    connection = readFileSync("sim/.connection.json", "utf8").trim();
+    JSON.parse(connection);
+  } catch {
+    console.error("\nNo saved connection. On the machine with the passcode, run:\n  node sim/connect.mjs\n");
+    process.exit(1);
+  }
+  if (COUNT > MOST_AI_LIVES) {
+    console.log(`\nAI is on for the first ${MOST_AI_LIVES} of ${COUNT}; the rest run without it.`);
+    console.log(`Raise it with SIM_AI_LIVES=n if you mean to spend more.\n`);
+  }
+}
 const SITE = process.env.SIM_SITE ?? "http://localhost:5173";
 const PASS = "a-long-enough-password";
 const DAY = 86_400_000;
@@ -26,6 +51,17 @@ const note = (who, when, what) => {
   if (seen) seen.times++;
   else found.set(what, { times: 1, who, when });
 };
+
+/** Hands this browser the saved connection, under whoever just signed in. */
+async function lendClaude(page) {
+  await page.evaluate((conn) => {
+    const raw = localStorage.getItem("life-optimizer:session");
+    const session = raw ? JSON.parse(raw) : null;
+    const who = session && session !== "guest" ? session.id : "guest";
+    localStorage.setItem(`life-optimizer:${who}:claude`, conn);
+  }, connection);
+  await page.reload({ waitUntil: "networkidle" });
+}
 
 async function live(browser, person, n) {
   const context = await browser.newContext({ timezoneId: person.zone, locale: "en-GB" });
@@ -55,6 +91,7 @@ async function live(browser, person, n) {
     }
     if (await first.isVisible().catch(() => false)) await first.click();
     await page.waitForTimeout(400);
+    if (connection && n < MOST_AI_LIVES) await lendClaude(page);
 
     let opened = 0;
     let finished = 0;
@@ -161,7 +198,8 @@ await browser.close();
 
 rows.sort((a, b) => a.n - b.n);
 const fell = rows.filter((r) => !r.ok);
-console.log(`\n${COUNT} people, ${DAYS} days, ${AT_ONCE} at a time, ${Math.round((Date.now() - started) / 1000)}s\n`);
+console.log(`\n${COUNT} people, ${DAYS} days, ${AT_ONCE} at a time, ${Math.round((Date.now() - started) / 1000)}s`);
+console.log(connection ? `Talking to the real Claude: the first ${Math.min(MOST_AI_LIVES, COUNT)}.\n` : `No AI: every AI path fell back, which is what someone sees before they connect one.\n`);
 console.log(`Got through it: ${rows.length - fell.length}. Fell over: ${fell.length}.`);
 console.log(`Busiest: ${Math.max(...rows.map((r) => r.bytes)) / 1024 | 0} KB. Most left open on a map: ${Math.max(...rows.map((r) => r.open))}.`);
 if (!found.size) console.log("\nNothing went wrong.");

@@ -5,7 +5,7 @@
 import { Life, soundKey } from "./life.ts";
 import { itemKey } from "../../shared/logic.ts";
 import { nightPrompt, nightSchema, picture, readNight, readWeek, week, weekPrompt, weekSchema, worthReviewing, worthThinking, type Answer } from "../../shared/night.ts";
-import type { Item, Mission } from "../../shared/schema.ts";
+import type { Item, Mission, Section } from "../../shared/schema.ts";
 import { TOOLS } from "../../shared/tools.ts";
 import { gather, stale, type Gathered } from "./events.ts";
 import { tell, type Listener } from "./push.ts";
@@ -316,7 +316,8 @@ export async function nights(env: Env, now = Date.now(), hour = 3): Promise<{ vi
     const answer = await think(env, nightPrompt(night), "Change the map for tomorrow.", nightSchema);
     if (!answer) continue;
     const missions = items.filter((i): i is Mission => (i as { kind?: string }).kind === "mission");
-    const { items: write } = readNight(answer as Answer, night, missions, due.date);
+    const visible = items.filter((i): i is Section => (i as { kind?: string }).kind === "section" && !(i as Section).hidden);
+    const { items: write } = readNight(answer as Answer, night, missions, due.date, visible);
     if (!write.length) continue;
     await life.fetch("https://life/push", {
       method: "POST",

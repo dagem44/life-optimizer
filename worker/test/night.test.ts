@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blankProfile } from "../../shared/logic.ts";
 import { nightPrompt, picture, readNight, readWeek, week, weekPrompt, worthReviewing, worthThinking, type Answer, type Night } from "../../shared/night.ts";
-import type { Item, Mission } from "../../shared/schema.ts";
+import type { Item, Mission, Section } from "../../shared/schema.ts";
 
 const today = "2026-12-17";
 const mission = (id: string, more: Partial<Mission> = {}): Mission => ({
@@ -159,5 +159,50 @@ describe("the Sunday letter", () => {
     const review = readWeek({ said: "x".repeat(60), next: ["one", "two", "three", "four", ""] }, sunday);
     expect(review).toMatchObject({ kind: "review", date: sunday, read: false });
     expect((review as { next: string[] }).next).toEqual(["one", "two", "three"]);
+  });
+});
+
+describe("the parts of the map coming and going", () => {
+  const n = picture(items, today);
+  const missions = items.filter((i): i is Mission => i.kind === "mission");
+  const visible = (ids: string[]): Section[] =>
+    ids.map((id, order) => ({ kind: "section", id, name: id === "come-up" ? "Come Up" : id[0]!.toUpperCase() + id.slice(1), icon: "all", color: "#7fb2ff", shows: ["library"], hidden: false, order, prefer: [], avoid: [], intent: "x" }));
+  const plenty = visible(["story", "money", "values", "people", "body", "mind", "explore"]);
+  const read = (a: Answer, live = plenty) => readNight(a, { ...n, sections: live.map((s) => ({ id: s.id, name: s.name, intent: s.intent })) }, missions, today, live);
+
+  it("puts one away, and only one a night", () => {
+    const { items: out } = read({ retire: [], add: [], retire_theme: ["money", "body", "story"] });
+    const put = out.filter((i) => i.kind === "section");
+    expect(put).toHaveLength(1);
+    expect(put[0]).toMatchObject({ id: "money", hidden: true });
+  });
+
+  it("never puts away somewhere to wander", () => {
+    const { items: out } = read({ retire: [], add: [], retire_theme: ["explore"] });
+    expect(out.filter((i) => i.kind === "section")).toHaveLength(0);
+  });
+
+  it("won't whittle his map down to nothing", () => {
+    const few = visible(["story", "money", "values", "explore"]);
+    expect(read({ retire: [], add: [], retire_theme: ["money"] }, few).items.filter((i) => i.kind === "section")).toHaveLength(0);
+  });
+
+  it("opens a new one when something has become part of his life", () => {
+    const { items: out } = read({ retire: [], add: [], add_theme: [{ name: "Skating", intent: "Somewhere new to skate, not the same three spots", shows: ["park", "courts"] }] });
+    expect(out.find((i) => i.kind === "section")).toMatchObject({ id: "skating", name: "Skating", shows: ["park", "courts"], hidden: false });
+  });
+
+  it("drops a new one that is really an old one", () => {
+    const { items: out } = read({ retire: [], add: [], add_theme: [{ name: "Money", intent: "x", shows: ["bank"] }] });
+    expect(out.filter((i) => i.kind === "section")).toHaveLength(0);
+  });
+
+  it("drops a new one with no real kind of place behind it", () => {
+    const { items: out } = read({ retire: [], add: [], add_theme: [{ name: "Vibes", intent: "x", shows: ["vibes"] }] });
+    expect(out.filter((i) => i.kind === "section")).toHaveLength(0);
+  });
+
+  it("leaves the map alone on the ordinary night, which is most of them", () => {
+    expect(read({ retire: [], add: [] }).items.filter((i) => i.kind === "section")).toHaveLength(0);
   });
 });

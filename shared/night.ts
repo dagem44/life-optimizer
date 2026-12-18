@@ -9,6 +9,7 @@
 // and anything he pinned or named himself is left alone.
 import type { Item, Memory, Mission, Plan, PlaceType, Section } from "./schema.ts";
 import { placeTypes } from "./schema.ts";
+import { slug } from "./world.ts";
 
 /** At most this many go to the drawer in one night, so a bad night can't empty his map. */
 export const MOST_RETIRED = 4;
@@ -16,6 +17,12 @@ export const MOST_RETIRED = 4;
 export const MOST_NEW = 3;
 /** Below this, there's nothing worth paying a model to think about. */
 const QUIET = 2;
+/** One theme may come and one may go in a night. A map he can't recognise is no map. */
+export const MOST_THEMES = 1;
+/** Always there, whatever changes: somewhere to wander is never off the point. */
+export const KEEP_THEMES = new Set(["explore"]);
+/** He should never open the map to three things. */
+const FEWEST_THEMES = 5;
 
 export interface Night {
   date: string;
@@ -77,6 +84,8 @@ export function nightPrompt(n: Night): string {
     "Two jobs.",
     `retire: things they are plainly never going to do, up to ${MOST_RETIRED}. Going stale is not enough on its own; something untouched for three weeks that still fits who they are can stay. Retire what no longer matches them, what they've refused the like of before, and anything the map has too many of. Never a pinned one. They go to a drawer they can pull back from, so this is tidying, not deletion.`,
     `add: up to ${MOST_NEW} new things, each one small enough to do in an afternoon in their own city. Free or cheap. Start with a verb, under eight words. Build on what they finished rather than repeating it. Nothing they've turned down, and nothing resembling it. If the honest answer is that nothing new is needed tonight, add none: an empty list is a good answer and a padded one wastes their morning.`,
+    "",
+    `The parts of the map themselves can change too, but rarely. Most nights, leave them: retire_theme and add_theme empty is the right answer. Retire one only when it has gone quiet and no longer matches who they are now, and add one only when something has clearly become a real part of their life and has nowhere to live. One of each at most, never both about the same thing, and never "explore".`,
     "Never invent a place. Name the kind of place in `wants` and the map finds a real one.",
     "No travel, nothing that costs real money, nothing that asks them to buy something.",
   ].filter(Boolean).join("\n");
@@ -108,19 +117,39 @@ export const nightSchema = {
         additionalProperties: false,
       },
     },
+    retire_theme: { type: "array", items: { type: "string" }, description: "Ids of parts of the map to put away. Usually empty." },
+    add_theme: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: { type: "string", maxLength: 24 },
+          intent: { type: "string", maxLength: 140 },
+          shows: { type: "array", items: { type: "string" } },
+        },
+        required: ["name", "intent", "shows"],
+        additionalProperties: false,
+      },
+      description: "A new part of the map. Usually empty.",
+    },
   },
-  required: ["retire", "add"],
+  required: ["retire", "add", "retire_theme", "add_theme"],
   additionalProperties: false,
 } as const;
 
-export interface Answer { retire?: { id?: unknown; why?: unknown }[]; add?: Record<string, unknown>[] }
+export interface Answer {
+  retire?: { id?: unknown; why?: unknown }[];
+  add?: Record<string, unknown>[];
+  retire_theme?: unknown[];
+  add_theme?: Record<string, unknown>[];
+}
 
 /**
  * Turns what the model said into things to save. Everything is checked here rather than
  * trusted: this runs with nobody watching, on his real map, so a confused answer has to
  * cost him nothing. Anything that doesn't check out is dropped in silence.
  */
-export function readNight(answer: Answer, n: Night, missions: Mission[], today: string): { items: Item[]; retired: number; added: number } {
+export function readNight(answer: Answer, n: Night, missions: Mission[], today: string, visible: Section[] = []): { items: Item[]; retired: number; added: number } {
   const items: Item[] = [];
   const open = new Map(missions.filter((m) => m.state === "open").map((m) => [m.id, m]));
   const sections = new Set(n.sections.map((s) => s.id));
@@ -154,7 +183,46 @@ export function readNight(answer: Answer, n: Night, missions: Mission[], today: 
       state: "open", pinned: false, created: today, touched: today,
     });
   }
-  return { items, retired, added: items.length - retired };
+  const added = items.length - retired;
+  items.push(...themes(answer, sections, visible));
+  return { items, retired, added };
+}
+
+/**
+ * The parts of the map itself. These move slowly on purpose: a map whose own headings
+ * change every week is one he has to relearn instead of read.
+ */
+function themes(answer: Answer, known: Set<string>, visible: Section[]): Item[] {
+  const out: Item[] = [];
+  for (const id of (answer.retire_theme ?? []).slice(0, 4)) {
+    if (out.length >= MOST_THEMES) break;
+    const section = typeof id === "string" ? visible.find((s) => s.id === id) : undefined;
+    // Somewhere to wander is never off the point, and a map of three things is no map.
+    if (!section || KEEP_THEMES.has(section.id) || visible.length - out.length <= FEWEST_THEMES) continue;
+    out.push({ ...section, hidden: true });
+  }
+  const names = new Set(visible.map((s) => s.name.trim().toLowerCase()));
+  let fresh = 0;
+  for (const one of (answer.add_theme ?? []).slice(0, 4)) {
+    if (fresh >= MOST_THEMES) break;
+    const name = text(one.name, 24);
+    const intent = text(one.intent, 140);
+    const shows = (Array.isArray(one.shows) ? one.shows : [])
+      .map((t) => text(t, 20).toLowerCase())
+      .filter((t): t is PlaceType => (placeTypes as readonly string[]).includes(t))
+      .slice(0, 8);
+    const id = slug(name);
+    if (!name || !intent || !shows.length || !id || known.has(id) || names.has(name.toLowerCase())) continue;
+    known.add(id);
+    fresh++;
+    out.push({
+      kind: "section", id, name, intent, shows,
+      icon: "all", color: "#7fb2ff", hidden: false,
+      order: Math.max(0, ...visible.map((s) => s.order)) + 1,
+      prefer: [], avoid: [],
+    });
+  }
+  return out;
 }
 
 const text = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");

@@ -73,11 +73,14 @@ const askWithPasscode = (s: Server, path: string, init: RequestInit = {}) =>
  * connection that predates tickets has none saved, so it quietly collects one rather
  * than making him type the passcode again.
  */
-async function ticketFor(s: Server): Promise<string> {
+async function ticketFor(s: Server): Promise<string | null> {
   if (s.ticket) return s.ticket;
   const res = await askWithPasscode(s, "enrol", {
     method: "POST", body: JSON.stringify({ who: whoAmI() }), signal: AbortSignal.timeout(10_000),
   });
+  // A server deployed before tickets existed has no such route. The passcode still works
+  // there, so the app keeps running whichever order he updates the two halves in.
+  if (res.status === 404) return null;
   const data = (await res.json().catch(() => ({}))) as { ticket?: string; message?: string };
   if (!res.ok || !data.ticket) throw new Error(data.message ?? "The server wouldn't give this account a ticket");
   writeMine(SERVER, JSON.stringify({ ...s, ticket: data.ticket }));
@@ -86,11 +89,16 @@ async function ticketFor(s: Server): Promise<string> {
 
 async function askServer(s: Server, path: string, init: RequestInit = {}): Promise<Response> {
   const ticket = await ticketFor(s);
-  const go = (t: string) => fetch(`${s.url}/${path}`, { ...init, headers: { "content-type": "application/json", authorization: `Bearer ${t}` } });
+  // x-life goes along only for an older server, which decides the account from it. A
+  // server that understands tickets ignores the header entirely.
+  const go = (t: string | null) => fetch(`${s.url}/${path}`, {
+    ...init,
+    headers: { "content-type": "application/json", authorization: `Bearer ${t ?? s.passcode}`, ...(t ? {} : { "x-life": whoAmI() }) },
+  });
   const res = await go(ticket);
   // A ticket stops working when he rotates the passcode on the server. Collect a fresh
   // one once rather than telling him to reconnect.
-  if (res.status !== 401 && res.status !== 403) return res;
+  if (res.status !== 401 && res.status !== 403 || !ticket) return res;
   writeMine(SERVER, JSON.stringify({ ...s, ticket: undefined }));
   const again = await ticketFor({ ...s, ticket: undefined }).catch(() => null);
   return again ? go(again) : res;

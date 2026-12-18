@@ -96,7 +96,9 @@ export const TOOLS: Tool[] = [
   {
     name: "tune_map",
     description:
-      "Change what kind of place shows up on one part of his map, when he tells you something that makes the current ones wrong for him. If he says he's Ethiopian Orthodox and his map is full of generic churches, put his own tradition in `prefer` so those come first. Nothing is hidden outright: preferred places lead and avoided ones trail, so he still sees a couple he didn't ask for. Each list REPLACES the current one, so include what should stay. Say what you changed, in one line.",
+      "Change what kind of place shows up on one part of his map, the moment he tells you something that makes the current ones wrong for him. Places already chosen for that part are picked again straight away, so the map he is looking at changes now rather than next week. " +
+      "The lists get sharper as he does: a first answer might be broad, and a later one narrow it to something particular. Replace them with whatever he has told you by now; each list REPLACES the current one, so include what should stay. " +
+      "Nothing is hidden outright: preferred places lead and avoided ones trail, so he still sees a couple he didn't choose. Say what you changed, in one line.",
     input_schema: {
       type: "object",
       properties: {

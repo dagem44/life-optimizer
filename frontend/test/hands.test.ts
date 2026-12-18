@@ -168,3 +168,38 @@ describe("reshaping a part of the map", () => {
     expect(done.changed).toBe(false);
   });
 });
+
+describe("what happens to the places already on his map", () => {
+  const somewhere = { name: "Grace Baptist", lat: 39.98, lon: -75.15 };
+  const mission = (id: string, more: Record<string, unknown> = {}): Item => ({
+    kind: "mission", id, title: `Go to a service (${id})`, reason: "He said he goes", section: "values",
+    wants: "worship", place: somewhere, state: "open", pinned: false, created: today, touched: today, ...more,
+  } as Item);
+
+  it("lets go of what it chose before, so the map changes now and not next week", async () => {
+    const day = dayOf([...base, mission("m1"), mission("m2")]);
+    const { done, s } = await run("tune_map", { section: "Values", prefer: ["orthodox"], avoid: [] }, day);
+    const freed = s.saved.filter((i) => i.kind === "mission");
+    expect(freed).toHaveLength(2);
+    expect(freed.every((m) => !("place" in m))).toBe(true);
+    expect(done.result).toContain("2 places");
+  });
+
+  it("leaves alone what he pinned, finished, or named himself", async () => {
+    const day = dayOf([...base,
+      mission("pinned", { pinned: true }),
+      mission("done", { state: "done" }),
+      mission("his-own", { look: "Debre Selam Ethiopian Orthodox" }),
+      mission("other-part", { section: "body", wants: "gym" }),
+    ]);
+    const { done, s } = await run("tune_map", { section: "Values", prefer: ["orthodox"], avoid: [] }, day);
+    expect(s.saved.filter((i) => i.kind === "mission")).toHaveLength(0);
+    expect(done.result).toContain("Nothing was on that part");
+  });
+
+  it("saves the preference even when there's nothing on the map to move", async () => {
+    const { done, s } = await run("tune_map", { section: "Values", prefer: ["orthodox"], avoid: [] });
+    expect(s.saved[0]).toMatchObject({ kind: "section", prefer: ["orthodox"] });
+    expect(done.changed).toBe(true);
+  });
+});

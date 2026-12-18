@@ -110,7 +110,23 @@ export async function useTool(call: ToolCall, day: DayState, save: (item: Item) 
         const prefer = words(i.prefer);
         const avoid = words(i.avoid);
         if (!prefer.length && !avoid.length) return said("Nothing to lean toward or away from, so nothing changed.");
-        return put({ ...section, prefer, avoid }, `${section.name} now leans toward ${prefer.join(", ") || "nothing in particular"}${avoid.length ? ` and away from ${avoid.join(", ")}` : ""}. It still shows a few of each, so he isn't boxed in.`);
+        if (!(await save({ ...section, prefer, avoid }))) return said("That didn't save. Tell him so, and don't claim it worked.");
+
+        // Knowing something is no use if the map keeps yesterday's answer. Places already
+        // chosen for this part are let go so they're picked again, now knowing him. What
+        // he pinned, finished or named himself is his, and stays.
+        const redo = day.missions.filter((m) => m.section === section.id && m.state === "open" && m.place && !m.pinned && !m.look);
+        let moved = 0;
+        for (const m of redo) {
+          const { place: _old, ...rest } = m;
+          if (await save(rest)) moved++;
+        }
+        const leaning = `${section.name} now leans toward ${prefer.join(", ") || "nothing in particular"}${avoid.length ? ` and away from ${avoid.join(", ")}` : ""}.`;
+        return said(
+          `${leaning} ${moved ? `${moved} ${moved === 1 ? "place" : "places"} already on that part of his map ${moved === 1 ? "was" : "were"} let go and will be chosen again knowing this.` : "Nothing was on that part of his map yet."} It still shows a few he didn't ask for, so he isn't boxed in.`,
+          true,
+          { ...section, prefer, avoid },
+        );
       }
 
       case "remember_note": {

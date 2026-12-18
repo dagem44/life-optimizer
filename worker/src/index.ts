@@ -3,6 +3,9 @@
 // It also holds the account itself, so a phone and a laptop are one life (see life.ts).
 // Nothing anyone writes is ever logged.
 import { Life, soundKey } from "./life.ts";
+import { itemKey } from "../../shared/logic.ts";
+import { nightPrompt, nightSchema, picture, readNight, worthThinking, type Answer } from "../../shared/night.ts";
+import type { Item, Mission } from "../../shared/schema.ts";
 import { TOOLS } from "../../shared/tools.ts";
 import { gather, stale, type Gathered } from "./events.ts";
 import { tell, type Listener } from "./push.ts";
@@ -108,7 +111,8 @@ const whatWentWrong = (status: number): [number, string] =>
 export default {
   async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
     // Nudges first: a slow events fetch must never cost him his morning.
-    ctx.waitUntil(rounds(env).then(() => refreshEvents(env)));
+    // Nudges first, then the night, then the events: each must not delay the one before.
+    ctx.waitUntil(rounds(env).then(() => nights(env)).then(() => refreshEvents(env)));
   },
 
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -146,7 +150,9 @@ export default {
       const life = env.LIFE.get(env.LIFE.idFromName(who));
       // A device that wants telling puts its account on the roster, which is the only
       // way the nightly job knows the account exists.
-      if (path === "/listen") {
+      // Anyone whose account is on the server joins the roster, so the night can find
+      // them. Before, only someone who had turned on notifications was ever visited.
+      if (path === "/listen" || (path === "/items" && request.method === "POST")) {
         await roster(env).fetch("https://life/joined", { method: "POST", body: JSON.stringify({ who }) });
       }
       const inner = path === "/items" ? (request.method === "GET" ? "/pull" : "/push") : path;
@@ -262,4 +268,61 @@ export async function rounds(env: Env, now = Date.now()): Promise<{ sent: number
     }
   }
   return { sent, dropped };
+}
+
+// ---------- The night ----------
+
+/** One call to Claude, no streaming, for the jobs nobody is watching. */
+async function think(env: Env, system: string, say: string, schema: unknown, deep = true): Promise<unknown | null> {
+  const res = await fetch(env.API_URL ?? "https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({
+      model: deep ? env.DEEP_MODEL : env.CHAT_MODEL,
+      max_tokens: 2000,
+      system,
+      messages: [{ role: "user", content: say }],
+      output_config: { effort: deep ? "medium" : "low", format: { type: "json_schema", schema: cleanSchema(schema) } },
+    }),
+  }).catch(() => null);
+  if (!res?.ok) return null;
+  const body = (await res.json().catch(() => null)) as { content?: { type?: string; text?: string }[] } | null;
+  const text = body?.content?.find((c) => c.type === "text")?.text;
+  if (!text) return null;
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+/**
+ * Runs in his small hours, wherever he is. Most nights it changes two or three things and
+ * costs a fraction of a cent. It is deliberately quiet: a map that has moved a little by
+ * morning is the point, a map he doesn't recognise is not.
+ */
+export async function nights(env: Env, now = Date.now(), hour = 3): Promise<{ visited: number; changed: number }> {
+  const { everyone } = (await (await roster(env).fetch("https://life/everyone")).json()) as { everyone: string[] };
+  let visited = 0;
+  let changed = 0;
+  for (const who of everyone) {
+    const life = env.LIFE.get(env.LIFE.idFromName(who));
+    const due = (await (await life.fetch(`https://life/night?now=${now}&hour=${hour}`)).json()) as { due: boolean; date?: string; items?: Item[] };
+    if (!due.due || !due.date) continue;
+    visited++;
+    // Marked before the thinking, not after: a model that fails must not be retried in a
+    // loop at his expense, and tomorrow night comes round soon enough.
+    await life.fetch("https://life/thought", { method: "POST", body: JSON.stringify({ date: due.date }) });
+
+    const items = due.items ?? [];
+    const night = picture(items, due.date);
+    if (!worthThinking(night)) continue;
+    const answer = await think(env, nightPrompt(night), "Change the map for tomorrow.", nightSchema);
+    if (!answer) continue;
+    const missions = items.filter((i): i is Mission => (i as { kind?: string }).kind === "mission");
+    const { items: write } = readNight(answer as Answer, night, missions, due.date);
+    if (!write.length) continue;
+    await life.fetch("https://life/push", {
+      method: "POST",
+      body: JSON.stringify({ items: write.map((item) => ({ key: itemKey(item), item })) }),
+    });
+    changed += write.length;
+  }
+  return { visited, changed };
 }

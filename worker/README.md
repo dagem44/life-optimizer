@@ -73,3 +73,16 @@ it stays quiet.
 Your account lives here too, so your phone and your laptop are one life rather than two.
 Photos stay on the device that took them. Everything is keyed to your account; the
 passcode is still the only thing standing in front of it, so it remains yours alone.
+
+## The night
+
+Once a night, in your own small hours, the server reads the day you had, retires things
+you were plainly never going to do, and puts up a few that fit who you are now. You wake
+to a map that moved.
+
+It costs one model call per account per night, on the deeper model: a fraction of a cent
+for one person. Nothing happens on a night with nothing to think about, and nothing
+happens at all until your app has synced once, which is how the server learns your
+timezone.
+
+Retiring means a drawer you can pull back from. Anything you pinned is never touched.

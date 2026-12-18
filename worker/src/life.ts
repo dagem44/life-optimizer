@@ -84,6 +84,8 @@ export class Life {
     }
 
     if (url.pathname === "/push") {
+      // Where he is, so the nightly job runs at his small hours rather than the server's.
+      if (typeof body?.zone === "string" && body.zone.length < 64) await this.storage.put("zone", body.zone);
       const sent = body?.items;
       if (!Array.isArray(sent)) return Response.json({ message: "Nothing to save" }, { status: 400 });
       const { at, refused } = await this.keep(sent.map((e) => {
@@ -125,6 +127,22 @@ export class Life {
     if (url.pathname === "/events") {
       if (request.method === "GET") return Response.json((await this.storage.get("shelf:events")) ?? { at: 0, events: [] });
       await this.storage.put("shelf:events", { at: Date.now(), events: Array.isArray(body?.events) ? body.events : [] });
+      return Response.json({ ok: true });
+    }
+
+    // Whether the night has already run here today, and everything it would need.
+    if (url.pathname === "/night") {
+      const now = Number(url.searchParams.get("now")) || Date.now();
+      const hour = Number(url.searchParams.get("hour") ?? 3);
+      const when = localNow(await this.storage.get<string>("zone"), now);
+      if (!when || when.hour !== hour) return Response.json({ due: false });
+      if ((await this.storage.get<string>("thought")) === when.date) return Response.json({ due: false });
+      const all = await this.storage.list<Kept>({ prefix: ITEM });
+      return Response.json({ due: true, date: when.date, items: [...all.values()].map((k) => k.item) });
+    }
+    // Written only once the night has finished, so a failure is retried next hour.
+    if (url.pathname === "/thought") {
+      if (typeof body?.date === "string") await this.storage.put("thought", body.date);
       return Response.json({ ok: true });
     }
 

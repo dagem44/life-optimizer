@@ -1,0 +1,160 @@
+// What the world does while he's asleep.
+//
+// Until now his map only changed when he opened the app and talked. A map that waits to
+// be visited is a list; a map that has moved by morning is a place. So once a night the
+// server reads the day he had, retires what he's plainly never going to do, and puts up
+// a few things that fit who he is now.
+//
+// Nothing here is destructive. Retiring means the drawer, which he can pull back from,
+// and anything he pinned or named himself is left alone.
+import type { Item, Memory, Mission, Plan, PlaceType, Section } from "./schema.ts";
+import { placeTypes } from "./schema.ts";
+
+/** At most this many go to the drawer in one night, so a bad night can't empty his map. */
+export const MOST_RETIRED = 4;
+/** And at most this many appear, so he never wakes to a wall. */
+export const MOST_NEW = 3;
+/** Below this, there's nothing worth paying a model to think about. */
+const QUIET = 2;
+
+export interface Night {
+  date: string;
+  identity: string;
+  notes: Memory["core"];
+  rules: string[];
+  sections: Pick<Section, "id" | "name" | "intent">[];
+  open: Pick<Mission, "id" | "title" | "section" | "touched" | "pinned">[];
+  finished: string[];
+  refused: string[];
+}
+
+/** Everything the night needs to know, and nothing else, so the call stays small. */
+export function picture(items: Item[], date: string): Night {
+  const of = <T extends Item["kind"]>(kind: T) => items.filter((i): i is Extract<Item, { kind: T }> => i.kind === kind);
+  const memory = of("memory")[0];
+  const profile = of("profile")[0];
+  const plans = of("plan") as Plan[];
+  const recent = plans.filter((p) => within(p.date, date, 7));
+  return {
+    date,
+    identity: profile?.identity ?? "",
+    notes: memory?.core ?? { about: "", people: "", now: "", style: "", avoid: "" },
+    rules: of("rule").map((r) => r.text).slice(0, 12),
+    sections: of("section").map((s) => ({ id: s.id, name: s.name, intent: s.intent })),
+    open: of("mission")
+      .filter((m) => m.state === "open")
+      .map((m) => ({ id: m.id, title: m.title, section: m.section, touched: m.touched, pinned: m.pinned }))
+      .slice(0, 40),
+    finished: [
+      ...recent.flatMap((p) => p.quests.filter((q) => q.done && q.doneAt).map((q) => q.title)),
+      ...of("mission").filter((m) => m.state === "done").slice(-10).map((m) => m.title),
+    ].slice(0, 25),
+    refused: of("mission").filter((m) => m.state === "never").slice(-10).map((m) => m.title),
+  };
+}
+
+const within = (then: string, now: string, days: number) =>
+  (Date.parse(now) - Date.parse(then)) / 86_400_000 <= days && then <= now;
+
+/** Whether tonight is worth a model call at all. */
+export const worthThinking = (n: Night): boolean =>
+  n.open.length >= QUIET || n.finished.length > 0 || Boolean(n.notes.about || n.identity);
+
+export function nightPrompt(n: Night): string {
+  const days = (touched: string) => Math.max(0, Math.round((Date.parse(n.date) - Date.parse(touched)) / 86_400_000));
+  return [
+    "You look after one person's map overnight. They are asleep. In the morning it should feel like somewhere that moved while they were gone, not a list that sat still.",
+    n.identity ? `Who they said they're becoming: ${n.identity}` : "",
+    n.notes.about ? `Who they are: ${n.notes.about}` : "",
+    n.notes.now ? `What's going on: ${n.notes.now}` : "",
+    n.notes.avoid ? `What they've turned down, and why: ${n.notes.avoid}` : "",
+    n.rules.length ? `What they've told you to do differently:\n${n.rules.map((r) => `- ${r}`).join("\n")}` : "",
+    `The parts of their map, and what each is for:\n${n.sections.map((s) => `- ${s.id} (${s.name})${s.intent ? `: ${s.intent}` : ""}`).join("\n")}`,
+    n.open.length ? `On the map now:\n${n.open.map((m) => `- ${m.id} | ${m.title} | ${m.section} | untouched ${days(m.touched)} days${m.pinned ? " | PINNED" : ""}`).join("\n")}` : "Nothing on the map yet.",
+    n.finished.length ? `Finished lately: ${n.finished.join("; ")}` : "Nothing finished lately.",
+    n.refused.length ? `Already said no to: ${n.refused.join("; ")}` : "",
+    "",
+    "Two jobs.",
+    `retire: things they are plainly never going to do, up to ${MOST_RETIRED}. Going stale is not enough on its own; something untouched for three weeks that still fits who they are can stay. Retire what no longer matches them, what they've refused the like of before, and anything the map has too many of. Never a pinned one. They go to a drawer they can pull back from, so this is tidying, not deletion.`,
+    `add: up to ${MOST_NEW} new things, each one small enough to do in an afternoon in their own city. Free or cheap. Start with a verb, under eight words. Build on what they finished rather than repeating it. Nothing they've turned down, and nothing resembling it. If the honest answer is that nothing new is needed tonight, add none: an empty list is a good answer and a padded one wastes their morning.`,
+    "Never invent a place. Name the kind of place in `wants` and the map finds a real one.",
+    "No travel, nothing that costs real money, nothing that asks them to buy something.",
+  ].filter(Boolean).join("\n");
+}
+
+export const nightSchema = {
+  type: "object",
+  properties: {
+    retire: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { id: { type: "string" }, why: { type: "string", maxLength: 140 } },
+        required: ["id", "why"],
+        additionalProperties: false,
+      },
+    },
+    add: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          title: { type: "string", maxLength: 80 },
+          reason: { type: "string", maxLength: 300 },
+          section: { type: "string" },
+          wants: { type: "string" },
+        },
+        required: ["title", "reason", "section", "wants"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["retire", "add"],
+  additionalProperties: false,
+} as const;
+
+export interface Answer { retire?: { id?: unknown; why?: unknown }[]; add?: Record<string, unknown>[] }
+
+/**
+ * Turns what the model said into things to save. Everything is checked here rather than
+ * trusted: this runs with nobody watching, on his real map, so a confused answer has to
+ * cost him nothing. Anything that doesn't check out is dropped in silence.
+ */
+export function readNight(answer: Answer, n: Night, missions: Mission[], today: string): { items: Item[]; retired: number; added: number } {
+  const items: Item[] = [];
+  const open = new Map(missions.filter((m) => m.state === "open").map((m) => [m.id, m]));
+  const sections = new Set(n.sections.map((s) => s.id));
+  const kinds = new Set<string>(placeTypes);
+
+  for (const one of (answer.retire ?? []).slice(0, MOST_RETIRED * 2)) {
+    if (items.length >= MOST_RETIRED) break;
+    const m = typeof one?.id === "string" ? open.get(one.id) : undefined;
+    // What he pinned is his. The night doesn't get a vote on it.
+    if (!m || m.pinned) continue;
+    open.delete(m.id);
+    items.push({ ...m, state: "drawer", touched: today });
+  }
+  const retired = items.length;
+
+  const already = new Set(missions.map((m) => m.title.trim().toLowerCase()));
+  for (const one of (answer.add ?? []).slice(0, MOST_NEW * 2)) {
+    if (items.length - retired >= MOST_NEW) break;
+    const title = text(one.title, 80);
+    const reason = text(one.reason, 300);
+    const section = text(one.section, 40);
+    const wants = text(one.wants, 40).toLowerCase();
+    if (!title || !reason || !sections.has(section)) continue;
+    if (already.has(title.toLowerCase())) continue;
+    already.add(title.toLowerCase());
+    items.push({
+      kind: "mission",
+      id: `night-${today}-${items.length}`,
+      title, reason, section,
+      ...(kinds.has(wants) ? { wants: wants as PlaceType } : {}),
+      state: "open", pinned: false, created: today, touched: today,
+    });
+  }
+  return { items, retired, added: items.length - retired };
+}
+
+const text = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");

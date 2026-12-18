@@ -56,7 +56,7 @@ async function push(accountId: string, items: Item[]): Promise<void> {
     .map((item) => ({ key: itemKey(item), item }))
     .filter((e) => !skip.has(e.key));
   if (!sending.length) return;
-  const res = await serverCall("items", { method: "POST", body: JSON.stringify({ items: sending }) }, accountId, WAIT);
+  const res = await serverCall("items", { method: "POST", body: JSON.stringify({ items: sending, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) }, accountId, WAIT);
   const data = (await res.json()) as Pushed;
   if (data.refused?.length) {
     for (const key of data.refused) skip.add(key);

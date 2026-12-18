@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import worker, { cleanSchema, readAsk, rounds, toClaude, Usage, type Env } from "../src/index.ts";
+import worker, { cleanSchema, nights, readAsk, rounds, toClaude, Usage, type Env } from "../src/index.ts";
 import { Life } from "../src/life.ts";
 
 const PASS = "a-long-enough-passcode", SITE = "https://dagem44.github.io";
@@ -274,5 +274,71 @@ describe("passing tools through", () => {
   it("offers no tools when the app didn't ask for them", () => {
     const ask = readAsk({ messages: [{ role: "user", content: "hey" }], stream: false })!;
     expect((toClaude(ask, "claude-haiku-5-5") as { tools?: unknown }).tools).toBeUndefined();
+  });
+});
+
+describe("the night", () => {
+  const nightInPhilly = Date.parse("2026-12-18T08:30:00Z"); // 03:30 there
+  const setUp = async (answer: unknown, calls: string[] = []) => {
+    const env = makeEnv();
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (u: string) => {
+      calls.push(String(u));
+      return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(answer) }] }), { headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    const send = (body: unknown) =>
+      worker.fetch(new Request("https://w.dev/items", { method: "POST", headers: { origin: SITE, authorization: `Bearer ${PASS}`, "x-life": "riley" }, body: JSON.stringify(body) }), env);
+    await send({
+      zone: "America/New_York",
+      items: [
+        { key: "PROFILE", item: { kind: "profile", date: "2026-12-17", name: "Riley", identity: "Someone who finishes things", photos: {} } },
+        { key: "SECTION#mind", item: { kind: "section", id: "mind", name: "Mind", icon: "mind", color: "#63c7ff", shows: ["library"], hidden: false, order: 5, prefer: [], avoid: [], intent: "Learning" } },
+        { key: "MISSION#stale", item: { kind: "mission", id: "stale", title: "An old thing", reason: "x", section: "mind", state: "open", pinned: false, created: "2026-11-01", touched: "2026-11-01" } },
+      ],
+    });
+    return { env, calls, restore: () => { globalThis.fetch = real; } };
+  };
+  const held = async (env: Env) => {
+    const res = await worker.fetch(new Request("https://w.dev/items?since=0", { headers: { origin: SITE, authorization: `Bearer ${PASS}`, "x-life": "riley" } }), env);
+    return (await res.json()) as { items: { kind: string; id?: string; state?: string; title?: string }[] };
+  };
+
+  it("retires the stale one and puts something up, in his small hours", async () => {
+    const { env, calls, restore } = await setUp({
+      retire: [{ id: "stale", why: "He was never going to" }],
+      add: [{ title: "Sit in the reading room", reason: "You think better there", section: "mind", wants: "library" }],
+    });
+    expect(await nights(env, nightInPhilly)).toEqual({ visited: 1, changed: 2 });
+    expect(calls.some((u) => u.includes("/v1/messages"))).toBe(true);
+
+    const { items } = await held(env);
+    expect(items.find((i) => i.id === "stale")).toMatchObject({ state: "drawer" });
+    expect(items.some((i) => i.title === "Sit in the reading room")).toBe(true);
+    restore();
+  });
+
+  it("stays out of his map at every other hour", async () => {
+    const { env, calls, restore } = await setUp({ retire: [], add: [] });
+    expect(await nights(env, Date.parse("2026-12-18T20:00:00Z"))).toEqual({ visited: 0, changed: 0 });
+    expect(calls.some((u) => u.includes("/v1/messages"))).toBe(false);
+    restore();
+  });
+
+  it("thinks once a night, not once an hour", async () => {
+    const { env, restore } = await setUp({ retire: [{ id: "stale", why: "x" }], add: [] });
+    expect((await nights(env, nightInPhilly)).visited).toBe(1);
+    expect((await nights(env, nightInPhilly + 60_000)).visited).toBe(0);
+    restore();
+  });
+
+  it("leaves his map exactly as it was when the model says nothing", async () => {
+    const { env, restore } = await setUp({ retire: [], add: [] });
+    expect((await nights(env, nightInPhilly)).changed).toBe(0);
+    expect((await held(env)).items.find((i) => i.id === "stale")).toMatchObject({ state: "open" });
+    restore();
+  });
+
+  it("doesn't visit an account it has never heard from", async () => {
+    expect(await nights(makeEnv(), nightInPhilly)).toEqual({ visited: 0, changed: 0 });
   });
 });

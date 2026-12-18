@@ -8,6 +8,7 @@ import { AREAS } from "../../../shared/dayplan.ts";
 import { addDays } from "../../../shared/logic.ts";
 import type { ToolCall } from "../../../shared/mind.ts";
 import { blockNames } from "../../../shared/memory.ts";
+import { allSections } from "../../../shared/world.ts";
 import { coreBlocks, type Area, type DayState, type Item, type Plan } from "../../../shared/schema.ts";
 
 export interface Done { id: string; name: string; result: string; changed: boolean; item?: Item; gone?: Item }
@@ -24,6 +25,7 @@ export function withItem(day: DayState, item: Item, gone = false): DayState {
     case "person": return { ...day, people: swap(day.people, item) };
     case "rule": return { ...day, rules: swap(day.rules, item) };
     case "memory": return { ...day, memory: item };
+    case "section": return { ...day, sections: swap(day.sections, item) };
     case "plan": return { ...day, plan: item };
     case "weight": return { ...day, weights: [...day.weights.filter((w) => w.date !== item.date), item] };
     default: return day;
@@ -97,6 +99,18 @@ export async function useTool(call: ToolCall, day: DayState, save: (item: Item) 
         const already = day.rules.find((r) => same(r.text, text));
         if (already) return said(`He already told you that: "${already.text}". It's already in force.`);
         return put({ kind: "rule", id: crypto.randomUUID(), text, made: day.date }, `Saved: "${text}". It now goes at the top of every message, so follow it from here on.`);
+      }
+
+      case "tune_map": {
+        const want = tidy(i.section, 40);
+        const sections = allSections(day.sections);
+        const section = sections.find((s) => same(s.name, want) || same(s.id, want));
+        if (!section) return said(`There's no "${want}" on his map. The parts are: ${sections.map((s) => s.name).join(", ")}.`);
+        const words = (from: unknown) => (Array.isArray(from) ? from : []).map((w) => tidy(w, 40)).filter(Boolean).slice(0, 8);
+        const prefer = words(i.prefer);
+        const avoid = words(i.avoid);
+        if (!prefer.length && !avoid.length) return said("Nothing to lean toward or away from, so nothing changed.");
+        return put({ ...section, prefer, avoid }, `${section.name} now leans toward ${prefer.join(", ") || "nothing in particular"}${avoid.length ? ` and away from ${avoid.join(", ")}` : ""}. It still shows a few of each, so he isn't boxed in.`);
       }
 
       case "remember_note": {

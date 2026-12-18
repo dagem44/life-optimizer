@@ -191,6 +191,13 @@ export const sectionSchema = z.object({
   shows: z.array(placeTypeSchema).max(placeTypes.length),
   hidden: z.boolean(),
   order: z.number(),
+  /**
+   * Words that make a place more or less his. A section of worship places is the same
+   * search for everyone; these are what make it his search. Defaulted, so sections saved
+   * before they existed still load.
+   */
+  prefer: z.array(text(40)).max(8).default([]),
+  avoid: z.array(text(40)).max(8).default([]),
 });
 
 export const personSchema = z.object({

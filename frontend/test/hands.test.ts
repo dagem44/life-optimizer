@@ -141,3 +141,30 @@ describe("the notes it keeps on him", () => {
     expect(done.changed).toBe(false);
   });
 });
+
+describe("reshaping a part of the map", () => {
+  it("leans a part of his map toward what's actually his", async () => {
+    const { done, s } = await run("tune_map", { section: "Values", prefer: ["orthodox", "ethiopian"], avoid: [] });
+    expect(s.saved[0]).toMatchObject({ kind: "section", id: "values", prefer: ["orthodox", "ethiopian"], avoid: [] });
+    expect(done.result).toContain("orthodox");
+    // It must not promise to hide the rest, because it doesn't.
+    expect(done.result).toContain("still shows");
+  });
+
+  it("knows the part by the name he'd actually say", async () => {
+    const { s } = await run("tune_map", { section: "come up", prefer: ["market"], avoid: ["bank"] });
+    expect(s.saved[0]).toMatchObject({ id: "come-up", prefer: ["market"], avoid: ["bank"] });
+  });
+
+  it("lists the parts rather than guessing when he names one that isn't there", async () => {
+    const { done, s } = await run("tune_map", { section: "Dating", prefer: ["bar"], avoid: [] });
+    expect(s.save).not.toHaveBeenCalled();
+    expect(done.result).toContain("Storyline");
+  });
+
+  it("won't blank a part's preferences by accident", async () => {
+    const { done, s } = await run("tune_map", { section: "Values", prefer: [], avoid: [] });
+    expect(s.save).not.toHaveBeenCalled();
+    expect(done.changed).toBe(false);
+  });
+});

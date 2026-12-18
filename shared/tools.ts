@@ -94,6 +94,21 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: "tune_map",
+    description:
+      "Change what kind of place shows up on one part of his map, when he tells you something that makes the current ones wrong for him. If he says he's Ethiopian Orthodox and his map is full of generic churches, put his own tradition in `prefer` so those come first. Nothing is hidden outright: preferred places lead and avoided ones trail, so he still sees a couple he didn't ask for. Each list REPLACES the current one, so include what should stay. Say what you changed, in one line.",
+    input_schema: {
+      type: "object",
+      properties: {
+        section: str("Which part of the map, by its name as he'd say it: Storyline, Money, Values, People, Body, Mind, Come Up, Recharge, Explore, or one he made.", 40),
+        prefer: { type: "array", maxItems: 8, items: str("One word or short phrase found in a place's name or kind, like \"orthodox\" or \"climbing\".", 40), description: "What should come first here. Replaces the current list." },
+        avoid: { type: "array", maxItems: 8, items: str("One word or short phrase.", 40), description: "What should come last here. Replaces the current list." },
+      },
+      required: ["section", "prefer", "avoid"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "remember_note",
     description:
       "Rewrite one of your own notes about him. These are the few lines you keep in front of you in every conversation, so put only what will still matter in a month. Use it when you learn something durable: who he is, who matters to him, what he's in the middle of, how he wants to be talked to, or what he has turned down. The note you send REPLACES the current one, so carry over everything from it that's still true. Short and plain, not a list.",

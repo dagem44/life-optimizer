@@ -107,7 +107,7 @@ export function useWorld() {
           }
         }
         if (!place) {
-          const p = findPlace(m, places, all, day.world, base);
+          const p = findPlace(m, places, all, day.world, base, allSections(day.sections));
           if (!p) continue;
           place = { name: p.name, lat: p.lat, lon: p.lon, type: p.type, osm: p.id };
         }

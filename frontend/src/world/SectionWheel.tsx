@@ -54,6 +54,7 @@ export function SectionEditor({ sections, onClose }: { sections: Section[]; onCl
     void save({
       kind: "section", id: taken ? `${id}-${sections.length}` : id, name: name.trim(), icon: "all",
       color: palette[sections.length % palette.length]!, shows, hidden: false, order: Math.max(...sections.map((s) => s.order)) + 1,
+      prefer: [], avoid: [],
     });
     setAdding(false);
     setName("");

@@ -13,7 +13,7 @@ export const ON_MAP_STRENGTH = 3;
 const TOPIC_REST_DAYS = 7;
 
 const section = (id: string, name: string, icon: string, color: string, order: number, shows: PlaceType[]): Section =>
-  ({ kind: "section", id, name, icon, color, shows, order, hidden: false });
+  ({ kind: "section", id, name, icon, color, shows, order, hidden: false, prefer: [], avoid: [] });
 
 export const defaultSections: Section[] = [
   section("story", "Storyline", "story", "#ffb347", 0, ["campus"]),
@@ -184,7 +184,20 @@ export function onMap(missions: Mission[], today: string, base: { lat: number; l
 export const NEAR_METRES = 8000;
 
 /** Gives a waiting mission a real place: close by, the right kind, and not one already used or visited. */
-export function findPlace(m: Mission, places: Place[], missions: Mission[], world: World, base: { lat: number; lon: number }): Place | null {
+/**
+ * How well a place matches what he's said he wants from this part of the map. A search
+ * for "worship" returns the same places for everyone; this is what makes it his.
+ * Preferred places come first and avoided ones come last, but nothing is excluded: he
+ * asked for a couple of unfamiliar ones, and an empty map helps no one.
+ */
+export function suits(place: Place, section: Pick<Section, "prefer" | "avoid"> | undefined): number {
+  if (!section) return 0;
+  const text = `${place.name} ${place.detail}`.toLowerCase();
+  const has = (words: string[]) => words.some((w) => w.trim().length > 2 && text.includes(w.trim().toLowerCase()));
+  return (has(section.prefer ?? []) ? 1 : 0) - (has(section.avoid ?? []) ? 1 : 0);
+}
+
+export function findPlace(m: Mission, places: Place[], missions: Mission[], world: World, base: { lat: number; lon: number }, sections: Section[] = []): Place | null {
   const kind = m.wants;
   // Someone who named their church is never sent to a different one.
   if (!kind || (kind === "worship" && m.look)) return null;
@@ -192,9 +205,12 @@ export function findPlace(m: Mission, places: Place[], missions: Mission[], worl
   const been = new Set(world.visits.map((v) => v.name));
   // Stretch asks for somewhere a little further than the nearest one.
   const ideal = [0, 900, 2500][world.stretch]!;
+  const mine = sections.find((s) => s.id === m.section);
   return places
     .filter((p) => p.type === kind && !used.has(p.name) && !been.has(p.name) && metres(p, base) <= NEAR_METRES)
-    .sort((a, b) => Math.abs(metres(a, base) - ideal) - Math.abs(metres(b, base) - ideal))[0] ?? null;
+    .sort((a, b) =>
+      suits(b, mine) - suits(a, mine) ||
+      Math.abs(metres(a, base) - ideal) - Math.abs(metres(b, base) - ideal))[0] ?? null;
 }
 
 const starterTitles: [string, PlaceType, string][] = [

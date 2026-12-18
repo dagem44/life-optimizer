@@ -8,16 +8,47 @@ const anchors: Record<Spot, [number, number, number]> = {
   food: [2.35, 2.7, -2.2], bed: [-2.2, 1.35, -1.9], weights: [-1.2, 0.8, 2.3], people: [-2.9, 3.8, 0.7], shelf: [-2.9, 1.95, 2.1],
 };
 
+/** A soft disc of light, drawn once and shared by everything that glows. */
+let hazeMap: THREE.Texture | null = null;
+function haze(): THREE.Texture {
+  if (hazeMap) return hazeMap;
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const paint = canvas.getContext("2d")!;
+  const fade = paint.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  fade.addColorStop(0, "rgba(255,255,255,0.85)");
+  fade.addColorStop(0.35, "rgba(255,255,255,0.28)");
+  fade.addColorStop(1, "rgba(255,255,255,0)");
+  paint.fillStyle = fade;
+  paint.fillRect(0, 0, size, size);
+  hazeMap = new THREE.CanvasTexture(canvas);
+  return hazeMap;
+}
+const halo = (color: number, size: number, x: number, y: number, z: number) => {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: haze(), color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 }));
+  s.scale.setScalar(size);
+  s.position.set(x, y, z);
+  return s;
+};
+
 /** His room, floating in the dark. Returns a handle the React side drives. */
 export function makeRoom(canvas: HTMLCanvasElement, place: (spot: Spot, x: number, y: number) => void) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // Without this, a lamp at intensity 10 is just a bright patch. With it, light falls off
+  // the way light does, and the warm corner reads as warmth rather than a lighter colour.
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.45;
   const scene = new THREE.Scene();
   const room = new THREE.Group();
   scene.add(room);
-  const mat = (color: number) => new THREE.MeshLambertMaterial({ color });
+  // Lambert is the flattest lit material there is: no falloff, no sheen, so the room read
+  // as a diagram of a room. Standard at high roughness keeps the painted, matte look he
+  // likes and gives the shapes somewhere for the light to turn.
+  const mat = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0.03 });
   const glow = (color: number) => new THREE.MeshBasicMaterial({ color });
   const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => {
     const o = new THREE.Mesh(g, m);
@@ -29,13 +60,16 @@ export function makeRoom(canvas: HTMLCanvasElement, place: (spot: Spot, x: numbe
   const box = (w: number, h: number, d: number, c: number | THREE.Material, x: number, y: number, z: number) =>
     add(new THREE.BoxGeometry(w, h, d), typeof c === "number" ? mat(c) : c, x, y, z);
 
-  const ambient = new THREE.HemisphereLight(0x9fe8ee, 0x3a1f3a, 1.5);
-  const sun = new THREE.DirectionalLight(0xffc9a0, 2);
-  sun.position.set(6, 11, 7);
+  const ambient = new THREE.HemisphereLight(0x9fe8ee, 0x3a1f3a, 0.85);
+  const sun = new THREE.DirectionalLight(0xffc9a0, 3.6);
+  // Moved across so the shadows fall into the room rather than behind the furniture,
+  // which is the difference between things sitting on the floor and floating over it.
+  sun.position.set(-4.5, 9, 6.5);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 7, bottom: -5, far: 40 });
-  sun.shadow.bias = -0.002;
+  Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 8, bottom: -6, near: 1, far: 30 });
+  sun.shadow.bias = -0.0015;
+  sun.shadow.normalBias = 0.02;
   scene.add(ambient, sun);
 
   // Shell: plum walls and a deep lagoon floor, with glowing seams.
@@ -95,6 +129,10 @@ export function makeRoom(canvas: HTMLCanvasElement, place: (spot: Spot, x: numbe
   const lamp = new THREE.PointLight(0xffc766, 10, 6);
   lamp.position.set(-0.75, 1.5, -2.1);
   room.add(lamp);
+  // A bright surface isn't a glow. This is the air around the bulb catching the light,
+  // which is most of what makes a lit room at night look lit rather than painted.
+  room.add(halo(0xffc766, 2.2, -0.75, 1.2, -2.55));
+  room.add(halo(0x5ff0d0, 1.6, 1.9, 0.75, 1.1));
   // Dumbbell
   for (const x of [-0.5, 0.5]) add(new THREE.CylinderGeometry(0.24, 0.24, 0.12, 24), mat(0x08202a), -1.2 + x, 0.24, 2.2).rotation.z = Math.PI / 2;
   add(new THREE.CylinderGeometry(0.035, 0.035, 1.3, 10), mat(0x9fe8ee), -1.2, 0.24, 2.2).rotation.z = Math.PI / 2;

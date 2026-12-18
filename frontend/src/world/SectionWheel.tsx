@@ -45,6 +45,7 @@ export function SectionEditor({ sections, onClose }: { sections: Section[]; onCl
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [shows, setShows] = useState<PlaceType[]>([]);
+  const [intent, setIntent] = useState("");
   const standard = new Set(["story", "money", "values", "people", "body", "mind", "come-up", "recharge", "explore"]);
 
   function add(event: React.FormEvent) {
@@ -54,11 +55,12 @@ export function SectionEditor({ sections, onClose }: { sections: Section[]; onCl
     void save({
       kind: "section", id: taken ? `${id}-${sections.length}` : id, name: name.trim(), icon: "all",
       color: palette[sections.length % palette.length]!, shows, hidden: false, order: Math.max(...sections.map((s) => s.order)) + 1,
-      prefer: [], avoid: [],
+      prefer: [], avoid: [], intent: intent.trim().slice(0, 140),
     });
     setAdding(false);
     setName("");
     setShows([]);
+    setIntent("");
   }
 
   return (
@@ -66,6 +68,7 @@ export function SectionEditor({ sections, onClose }: { sections: Section[]; onCl
       {adding ? (
         <form className="stack" onSubmit={add}>
           <label>Name<input value={name} maxLength={24} required autoFocus onChange={(e) => setName(e.target.value)} placeholder="Skating" /></label>
+          <label>What{"'"}s it for?<input value={intent} maxLength={140} onChange={(e) => setIntent(e.target.value)} placeholder="Skating somewhere new, not the same three spots" /></label>
           <fieldset>
             <legend>What should it show?</legend>
             <div className="chips">

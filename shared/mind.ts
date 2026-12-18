@@ -245,7 +245,8 @@ noticed: one entry for each separate thing that matters to them. Skip greetings,
 - topic: one to three words naming the subject.${known.length ? ` If it fits one of these, reuse it exactly: ${known.slice(0, 20).map((i) => i.topic).join("; ")}.` : ""}
 - statement: one sentence about them, starting with "You".
 - kind: "identity" for who they are, "belief or value" for what they hold to, "wants to do" for something they say they want to try or get, "interest", "worry", or "passing remark".
-- section: ${sections.map((s) => `${s.id} (${s.name})`).join(", ")}.
+- section: pick by what the part is for, not by its name.
+${sections.map((s) => `  - ${s.id} (${s.name})${s.intent ? `: ${s.intent}` : ""}`).join("\n")}
 - topic is never a mood or a filler word like "feelings", "worry" or "today". If that is all there is, leave it out. Leave out errands and things that already happened too.
 - mission: one new small thing to go out and do about it, in their own city, under eight words, starting with a verb. Never something they already did, and never travel. Free or cheap only: visit, try, sit in, watch, ask, walk. Never tell them to buy something. Make it fresh and a little brave. If it is about faith, offer a new perspective and never try to change what they believe.
 - why: one sentence to them about why this mission fits what they said.

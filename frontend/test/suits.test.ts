@@ -40,3 +40,19 @@ describe("whether a place is his kind of place", () => {
     expect(findPlace(mission, [places[0]!], [], world, base, [values(["orthodox"])])?.name).toBe("Grace Baptist");
   });
 });
+
+describe("what each part of the map is for", () => {
+  it("says it in the section itself, so nothing has to guess from the name", () => {
+    const money = defaultSections.find((s) => s.id === "money")!;
+    expect(money.intent).toMatch(/bring money in/i);
+    // A bank is where money sits. It was the whole reason this part was useless.
+    expect(money.shows).not.toContain("bank");
+    expect(money.shows).toContain("work");
+    for (const s of defaultSections) expect(s.intent.length).toBeGreaterThan(20);
+  });
+
+  it("gives the storyline more than the campus to work with", () => {
+    const story = defaultSections.find((s) => s.id === "story")!;
+    expect(story.shows.length).toBeGreaterThan(1);
+  });
+});

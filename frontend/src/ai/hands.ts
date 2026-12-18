@@ -109,8 +109,10 @@ export async function useTool(call: ToolCall, day: DayState, save: (item: Item) 
         const words = (from: unknown) => (Array.isArray(from) ? from : []).map((w) => tidy(w, 40)).filter(Boolean).slice(0, 8);
         const prefer = words(i.prefer);
         const avoid = words(i.avoid);
-        if (!prefer.length && !avoid.length) return said("Nothing to lean toward or away from, so nothing changed.");
-        if (!(await save({ ...section, prefer, avoid }))) return said("That didn't save. Tell him so, and don't claim it worked.");
+        const intent = tidy(i.intent, 140) || section.intent;
+        if (!prefer.length && !avoid.length && intent === section.intent) return said("Nothing to lean toward or away from, so nothing changed.");
+        const tuned = { ...section, prefer, avoid, intent };
+        if (!(await save(tuned))) return said("That didn't save. Tell him so, and don't claim it worked.");
 
         // Knowing something is no use if the map keeps yesterday's answer. Places already
         // chosen for this part are let go so they're picked again, now knowing him. What
@@ -121,11 +123,11 @@ export async function useTool(call: ToolCall, day: DayState, save: (item: Item) 
           const { place: _old, ...rest } = m;
           if (await save(rest)) moved++;
         }
-        const leaning = `${section.name} now leans toward ${prefer.join(", ") || "nothing in particular"}${avoid.length ? ` and away from ${avoid.join(", ")}` : ""}.`;
+        const leaning = `${section.name} now leans toward ${prefer.join(", ") || "nothing in particular"}${avoid.length ? ` and away from ${avoid.join(", ")}` : ""}${intent !== section.intent ? `, and it's for: ${intent}` : ""}.`;
         return said(
           `${leaning} ${moved ? `${moved} ${moved === 1 ? "place" : "places"} already on that part of his map ${moved === 1 ? "was" : "were"} let go and will be chosen again knowing this.` : "Nothing was on that part of his map yet."} It still shows a few he didn't ask for, so he isn't boxed in.`,
           true,
-          { ...section, prefer, avoid },
+          tuned,
         );
       }
 

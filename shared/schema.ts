@@ -198,6 +198,12 @@ export const sectionSchema = z.object({
    */
   prefer: z.array(text(40)).max(8).default([]),
   avoid: z.array(text(40)).max(8).default([]),
+  /**
+   * What this part of his map is actually for, in a sentence. Without it the AI has only
+   * the name to go on, so "Money" fetched banks: a place to store money, not a way to
+   * make any. Defaulted, so sections saved before it still load.
+   */
+  intent: text(140).default(""),
 });
 
 export const personSchema = z.object({

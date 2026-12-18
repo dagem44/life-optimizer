@@ -12,19 +12,29 @@ export const NEW_PER_DAY = 3;
 export const ON_MAP_STRENGTH = 3;
 const TOPIC_REST_DAYS = 7;
 
-const section = (id: string, name: string, icon: string, color: string, order: number, shows: PlaceType[]): Section =>
-  ({ kind: "section", id, name, icon, color, shows, order, hidden: false, prefer: [], avoid: [] });
+const section = (id: string, name: string, icon: string, color: string, order: number, shows: PlaceType[], intent: string): Section =>
+  ({ kind: "section", id, name, icon, color, shows, order, hidden: false, prefer: [], avoid: [], intent });
 
 export const defaultSections: Section[] = [
-  section("story", "Storyline", "story", "#ffb347", 0, ["campus"]),
-  section("money", "Money", "money", "#8fe36b", 1, ["bank", "work", "thrift"]),
-  section("values", "Values", "values", "#ffd9a0", 2, ["worship"]),
-  section("people", "People", "people", "#ff7d9c", 3, ["cafe", "food", "community"]),
-  section("body", "Body", "body", "#ff6f4d", 4, ["gym", "courts", "climbing", "pool"]),
-  section("mind", "Mind", "mind", "#63c7ff", 5, ["library", "books", "museum", "maker"]),
-  section("come-up", "Come Up", "come-up", "#4fe0c6", 6, ["work", "thrift", "market"]),
-  section("recharge", "Recharge", "recharge", "#b48eff", 7, ["park", "pool", "climbing"]),
-  section("explore", "Explore", "explore", "#d59bff", 8, ["gallery", "theatre", "music", "cinema", "view"]),
+  section("story", "Storyline", "story", "#ffb347", 0, ["campus", "library", "community", "work"],
+    "The main thread of his life right now, and the next move in it."),
+  // Not banks. A bank is where money sits; this is about bringing some in.
+  section("money", "Money", "money", "#8fe36b", 1, ["work", "market", "thrift", "maker", "community"],
+    "Ways to actually bring money in: work, selling, a skill, people who hire."),
+  section("values", "Values", "values", "#ffd9a0", 2, ["worship", "community"],
+    "What he holds to, and where he practises it rather than thinks about it."),
+  section("people", "People", "people", "#ff7d9c", 3, ["cafe", "food", "community"],
+    "Being with the people he cares about, or meeting ones he doesn't know yet."),
+  section("body", "Body", "body", "#ff6f4d", 4, ["gym", "courts", "climbing", "pool"],
+    "Moving. Training, playing, anything that asks something of his body."),
+  section("mind", "Mind", "mind", "#63c7ff", 5, ["library", "books", "museum", "maker"],
+    "Learning something properly, or making something with his hands."),
+  section("come-up", "Come Up", "come-up", "#4fe0c6", 6, ["work", "market", "thrift", "maker", "campus"],
+    "The side thing. Building an edge that pays later, not today."),
+  section("recharge", "Recharge", "recharge", "#b48eff", 7, ["park", "pool", "climbing", "view"],
+    "Rest that actually restores him, as opposed to collapsing."),
+  section("explore", "Explore", "explore", "#d59bff", 8, ["gallery", "theatre", "music", "cinema", "view"],
+    "Somewhere he has never been, for no reason but that."),
 ];
 
 /** The standard sections with his changes applied, plus the ones he added. */

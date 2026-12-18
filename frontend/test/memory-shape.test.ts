@@ -12,6 +12,6 @@ describe("memory saved before the avoid note existed", () => {
 describe("sections saved before the map could be tuned", () => {
   it("still load, with nothing leaned toward or away from", () => {
     const old = { kind: "section", id: "values", name: "Values", icon: "values", color: "#ffd9a0", shows: ["worship"], hidden: false, order: 2 };
-    expect(sectionSchema.parse(old)).toMatchObject({ id: "values", prefer: [], avoid: [] });
+    expect(sectionSchema.parse(old)).toMatchObject({ id: "values", prefer: [], avoid: [], intent: "" });
   });
 });

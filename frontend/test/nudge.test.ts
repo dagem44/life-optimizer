@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { connectClaude } from "../src/ai/bridge.ts";
+import { connectClaude, disconnectClaude } from "../src/ai/bridge.ts";
 import { standing, startNudges, stopNudges } from "../src/data/nudge.ts";
 
 const HOST = "https://life.example";
@@ -46,7 +46,8 @@ describe("letting the app reach out", () => {
   });
 
   it("asks for nothing until Claude is connected", async () => {
-    localStorage.removeItem("life-optimizer:claude");
+    // The key is the signed-in person's now, so ask the app to forget rather than guess it.
+    disconnectClaude();
     expect(await standing()).toMatchObject({ can: false, why: "no-server" });
   });
 

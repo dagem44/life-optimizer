@@ -3,6 +3,7 @@ import { soundsLikeCrisis } from "../../../shared/mind.ts";
 import type { Item, Mission, Talk as TalkRecord } from "../../../shared/schema.ts";
 import { tonightTopic } from "../../../shared/world.ts";
 import { aiStatus, connectClaude, connectDirect, disconnectClaude, SERVER_URL, wakeModel, type AiStatus, type Tier } from "../ai/bridge.ts";
+import { readMine, writeMine } from "../data/mine.ts";
 import { syncState } from "../data/sync.ts";
 import { remember, reply } from "../ai/mind.ts";
 import { Icon } from "../components/Icon.tsx";
@@ -14,7 +15,7 @@ import { useShell, type TalkRequest } from "../shell.tsx";
 type Message = TalkRecord["messages"][number];
 interface Found { after: number; topics: { name: string; remove: () => void }[]; missions: Mission[]; people: string[] }
 
-const TIER_KEY = "life-optimizer:brain";
+const TIER = "brain";
 const tiers = [["local", "On this Mac"], ["cloud", "Cloud"]] as const;
 
 const isEvening = () => { const h = new Date().getHours(); return h >= 18 || h < 4; };
@@ -34,7 +35,7 @@ export function Talk({ request, onClose }: { request: TalkRequest | null; onClos
   const [crisis, setCrisis] = useState(false);
   // Fast and Smart were one model under two names. Anyone who picked either gets the one.
   const [choice, setChoice] = useState<Exclude<Tier, "basic">>(() => {
-    const saved = localStorage.getItem(TIER_KEY);
+    const saved = readMine(TIER, "life-optimizer:brain");
     return saved === "cloud" ? "cloud" : "local";
   });
   const latest = useRef({ day, save });
@@ -181,7 +182,7 @@ export function Talk({ request, onClose }: { request: TalkRequest | null; onClos
             ? <span className="tier-note">Claude is connected. Your account is on it, so this phone and your laptop are the same life.{syncState.trouble ? ` ${syncState.trouble}` : ""} <button className="link" onClick={() => { disconnectClaude(); check(); }}>Disconnect</button></span>
             : tiers.map(([id, name]) => (
               <button key={id} className={choice === id ? "tier-btn active" : "tier-btn"} aria-pressed={choice === id}
-                onClick={() => { setChoice(id); localStorage.setItem(TIER_KEY, id); }}>{name}</button>
+                onClick={() => { setChoice(id); writeMine(TIER, id); }}>{name}</button>
             ))}
         </div>
         {connected && !status.onlyClaude && <p className="tier-note">{
@@ -238,7 +239,7 @@ export function Talk({ request, onClose }: { request: TalkRequest | null; onClos
       </div>
 
       <div className="talk-foot">
-        {status !== "checking" && !status?.claude && <ConnectClaude onDone={() => { setChoice("cloud"); localStorage.setItem(TIER_KEY, "cloud"); check(); }} />}
+        {status !== "checking" && !status?.claude && <ConnectClaude onDone={() => { setChoice("cloud"); writeMine(TIER, "cloud"); check(); }} />}
         {status !== "checking" && tier === "basic" && <Connect status={status} onDone={check} />}
         <form className="talk-form" onSubmit={send}>
           <label className="sr-only" htmlFor="say">Say something</label>

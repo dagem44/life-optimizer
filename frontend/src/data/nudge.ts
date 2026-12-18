@@ -4,8 +4,9 @@
 // Two moments only: the hour he wants his day handed to him, and the hour he wants asking
 // how it went. Anything beyond that stops being help and starts being a phone that nags.
 import { serverCall, serverReady } from "../ai/bridge.ts";
+import { readMine, writeMine } from "./mine.ts";
 
-const KEY = "life-optimizer:nudges";
+const HOURS = "nudges";
 const DEVICE_KEY = "life-optimizer:device";
 
 export interface Hours { morning: number | null; evening: number | null }
@@ -24,7 +25,7 @@ const installed = (): boolean =>
 const isApple = (): boolean => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
 export const savedHours = (): Hours => {
-  try { return { ...DEFAULT_HOURS, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Hours>) }; } catch { return DEFAULT_HOURS; }
+  try { return { ...DEFAULT_HOURS, ...(JSON.parse(readMine(HOURS, "life-optimizer:nudges") ?? "{}") as Partial<Hours>) }; } catch { return DEFAULT_HOURS; }
 };
 
 const deviceName = (): string => {
@@ -92,7 +93,7 @@ export async function startNudges(accountId: string, hours: Hours): Promise<void
       morning: hours.morning, evening: hours.evening,
     }),
   }, accountId, 8000);
-  localStorage.setItem(KEY, JSON.stringify(hours));
+  writeMine(HOURS, JSON.stringify(hours));
 }
 
 export async function stopNudges(accountId: string): Promise<void> {

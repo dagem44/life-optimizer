@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { jobState, totals } from "../../../shared/logic.ts";
 import { tonightTopic } from "../../../shared/world.ts";
 import type { Answer, Debrief as DebriefRecord } from "../../../shared/schema.ts";
+import { mineKey } from "../data/mine.ts";
 import { DemoTag } from "../components/ui.tsx";
 import { useDay } from "../data/DayContext.tsx";
 import { formatStamp, formatTime } from "../lib/dates.ts";
@@ -31,7 +32,8 @@ export function DebriefReply({ debrief }: { debrief: DebriefRecord }) {
 
 /** Half-finished answers survive a closed tab. Cleared once the reply is in. */
 function useDraft(date: string) {
-  const key = `life-optimizer:debrief-draft:${date}`;
+  // Half-written answers are as private as finished ones.
+  const key = mineKey(`debrief-draft:${date}`);
   const [answers, setAnswers] = useState<Answer[]>(() => {
     try { return JSON.parse(localStorage.getItem(key) ?? "[]"); } catch { return []; }
   });

@@ -1,5 +1,6 @@
 // The browser's side of frontend/server/ai.ts.
 import type { ModelMessage, Source, ToolBlock, ToolCall, TurnMessage } from "../../../shared/mind.ts";
+import { forgetMine, readMine, writeMine } from "../data/mine.ts";
 
 const headers = { "content-type": "application/json", "x-life-optimizer": "1" };
 
@@ -52,10 +53,11 @@ const directStatus = (model: string): AiStatus => ({ ready: true, cloudReady: fa
 
 /** Built into the site when set, so only the passcode has to be typed. */
 export const SERVER_URL: string = import.meta.env.VITE_AI_URL ?? "";
-const SERVER_KEY = "life-optimizer:claude";
+/** His own server and passcode. The one key here that must never cross accounts. */
+const SERVER = "claude";
 interface Server { url: string; passcode: string }
 const server = (): Server | null => {
-  try { return JSON.parse(localStorage.getItem(SERVER_KEY) ?? "null"); } catch { return null; }
+  try { return JSON.parse(readMine(SERVER, "life-optimizer:claude") ?? "null"); } catch { return null; }
 };
 const askServer = (s: Server, path: string, init: RequestInit = {}) =>
   fetch(`${s.url}/${path}`, { ...init, headers: { "content-type": "application/json", authorization: `Bearer ${s.passcode}` } });
@@ -72,9 +74,9 @@ export async function connectClaude(address: string, passcode: string): Promise<
   if (url.protocol !== "https:" && url.hostname !== "localhost") throw new Error("The address has to start with https://");
   const s = { url: url.href.replace(/\/+$/, ""), passcode: passcode.trim() };
   await checkServer(s);
-  localStorage.setItem(SERVER_KEY, JSON.stringify(s));
+  writeMine(SERVER, JSON.stringify(s));
 }
-export const disconnectClaude = () => localStorage.removeItem(SERVER_KEY);
+export const disconnectClaude = () => forgetMine(SERVER);
 
 /** Whether there's a server to keep the account on at all. */
 export const serverReady = (): boolean => server() !== null;

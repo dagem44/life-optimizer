@@ -1,16 +1,17 @@
 // Reads Apple Health when the app opens, comes back, or is told by the phone that something changed.
 import { useEffect, useRef } from "react";
 import { useDay } from "../data/DayContext.tsx";
+import { readMine, writeMine } from "../data/mine.ts";
 import { fromPhone, onPhone, phoneHealth } from "./apple.ts";
 
-const CONNECTED = "life-optimizer:health";
-export const healthConnected = () => localStorage.getItem(CONNECTED) === "on";
+const CONNECTED = "health";
+export const healthConnected = () => readMine(CONNECTED, "life-optimizer:health") === "on";
 /** Asks once. iOS never says whether he agreed, only that he was asked. */
 export async function connectHealth() {
   const { available } = await phoneHealth.available();
   if (!available) throw new Error("Apple Health isn't available on this device");
   await phoneHealth.connect();
-  localStorage.setItem(CONNECTED, "on");
+  writeMine(CONNECTED, "on");
   dispatchEvent(new Event("life-health"));
 }
 

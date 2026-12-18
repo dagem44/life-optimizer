@@ -85,7 +85,9 @@ input, textarea, select { border-radius: 16px; background: var(--sunken); }
 .stage { position: fixed; inset: 0; }
 .stage[hidden] { display: none; }
 .room, .world { position: absolute; inset: 0; overflow: hidden; }
-.room canvas { position: absolute; inset: 0 0 13rem; width: 100%; height: calc(100% - 13rem); touch-action: pan-y; cursor: grab; }
+/* The room is a fixed stage that never scrolls, so every gesture on it belongs to the
+   camera: drag to turn and tilt, two fingers to pinch, double tap to put it back. */
+.room canvas:not(.aurora) { position: absolute; inset: 0 0 13rem; width: 100%; height: calc(100% - 13rem); touch-action: none; cursor: grab; }
 .spots { position: absolute; inset: 0; pointer-events: none; }
 .spot { position: absolute; top: 0; left: 0; pointer-events: auto; min-height: 2.75rem; display: grid; place-items: center; padding: 0; background: none; font-size: 0.8125rem; font-weight: 500; text-shadow: 0 1px 3px rgb(0 0 0 / 0.55); }
 /* Five opaque pills sat on top of the room, which is the part worth looking at. Glass

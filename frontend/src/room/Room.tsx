@@ -21,11 +21,30 @@ export function Room({ active, go }: { active: boolean; go: (page: string) => vo
   const { level, next } = progress(day.missions, day.plans);
   const lamp = lampOf(day).level ?? 0;
 
+  // How far down the canvas the page's own furniture reaches, measured rather than
+  // guessed, so a label never ends up behind the lights or the level badge.
+  const clearTop = useRef(96);
+  useEffect(() => {
+    const measure = () => {
+      const top = canvas.current?.getBoundingClientRect().top ?? 0;
+      const lights = document.querySelector(".lights")?.getBoundingClientRect();
+      clearTop.current = lights ? lights.bottom - top + 10 : 96;
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+
   useEffect(() => {
     try {
-      room.current = makeRoom(canvas.current!, (spot, x, y) => {
+      room.current = makeRoom(canvas.current!, (spot, x, y, show) => {
         const el = labels.current[spot];
         if (!el) return;
+        // Turning the room can carry a thing out of frame, behind the camera, or up under
+        // the lights where its label can't be read. The label goes with it: everywhere
+        // these lead to is also on the You page and the dock.
+        el.hidden = !show || y < clearTop.current;
+        if (el.hidden) return;
         const w = el.offsetWidth, full = canvas.current?.clientWidth ?? 0;
         el.style.transform = `translate(${Math.max(8, Math.min(x - w / 2, full - w - 8))}px, ${y - el.offsetHeight / 2}px)`;
       });

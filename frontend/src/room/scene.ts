@@ -33,7 +33,7 @@ const halo = (color: number, size: number, x: number, y: number, z: number) => {
 };
 
 /** His room, floating in the dark. Returns a handle the React side drives. */
-export function makeRoom(canvas: HTMLCanvasElement, place: (spot: Spot, x: number, y: number) => void) {
+export function makeRoom(canvas: HTMLCanvasElement, place: (spot: Spot, x: number, y: number, show: boolean) => void) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
@@ -157,7 +157,17 @@ export function makeRoom(canvas: HTMLCanvasElement, place: (spot: Spot, x: numbe
   room.add(me);
 
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
-  let yaw = 0, frame = 0, drag: number | null = null, active = true;
+  // The room used to turn about twenty-six degrees and nothing else: no zoom, no way to
+  // look down into it or up at it. It is a room he is meant to want to be in, so it
+  // should move like one.
+  const SWEEP = 0.9;                 // how far round either side
+  const [LOW, HIGH] = [0.3, 1.02];   // from low across the floor to looking down into it
+  const [NEAR, WIDE] = [0.72, 1.32]; // how close he can get, and how far back
+  const RESTING = 0.588;             // the elevation the room was fixed at before
+  let yaw = 0, tilt = RESTING, zoom = 1, frame = 0, active = true;
+  const held = new Map<number, { x: number; y: number }>();
+  const began = new Map<number, { x: number; y: number }>();
+  let apart = 0, lastTap = 0, tappedAt = { x: 0, y: 0 };
   const size = () => {
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!w || !h) return;
@@ -179,12 +189,18 @@ export function makeRoom(canvas: HTMLCanvasElement, place: (spot: Spot, x: numbe
     // Far enough back to fit the room in whichever direction is tighter.
     const far = 19.500 * Math.max(1, 0.86 / camera.aspect);
     const a = 0.76 + yaw;
-    camera.position.set(Math.sin(a) * far * 0.84, far * 0.56 + 1, Math.cos(a) * far * 0.84);
+    const reach = far * 1.0095 * zoom;
+    const flat = Math.cos(tilt) * reach;
+    camera.position.set(Math.sin(a) * flat, Math.sin(tilt) * reach + 1, Math.cos(a) * flat);
     camera.lookAt(0, 1.2, 0);
     renderer.render(scene, camera);
     for (const [spot, at] of Object.entries(anchors) as [Spot, [number, number, number]][]) {
       p.set(...at).add(room.position).project(camera);
-      place(spot, ((p.x + 1) / 2) * canvas.clientWidth, ((1 - p.y) / 2) * canvas.clientHeight);
+      const x = ((p.x + 1) / 2) * canvas.clientWidth;
+      const y = ((1 - p.y) / 2) * canvas.clientHeight;
+      // z past 1 means the thing is behind the camera, where a label pointing at it is
+      // nonsense. Whether there's room on the page for it is the page's business.
+      place(spot, x, y, p.z < 1 && x > -32 && x < canvas.clientWidth + 32 && y < canvas.clientHeight - 16);
     }
   }
   const loop = (ms: number) => {
@@ -192,18 +208,67 @@ export function makeRoom(canvas: HTMLCanvasElement, place: (spot: Spot, x: numbe
     draw(ms);
     frame = requestAnimationFrame(loop);
   };
-  const down = (e: PointerEvent) => { drag = e.clientX; canvas.setPointerCapture(e.pointerId); };
-  const move = (e: PointerEvent) => {
-    if (drag === null) return;
-    yaw = THREE.MathUtils.clamp(yaw - (e.clientX - drag) * 0.005, -0.45, 0.45);
-    drag = e.clientX;
+  const clamp = THREE.MathUtils.clamp;
+  /** Somewhere to get back to, for anyone who has turned the room upside down. */
+  const reset = () => {
+    yaw = 0; tilt = RESTING; zoom = 1;
     if (calm()) draw();
   };
-  const up = () => (drag = null);
+  const gap = () => {
+    const [a, b] = [...held.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  };
+  const down = (e: PointerEvent) => {
+    // A pointer id the browser doesn't know about throws here, which must not take the
+    // rest of the gesture down with it.
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* not a real pointer */ }
+    held.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    began.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (held.size === 2) apart = gap();
+  };
+  const move = (e: PointerEvent) => {
+    const was = held.get(e.pointerId);
+    if (!was) return;
+    held.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (held.size >= 2) {
+      // Two fingers pinch, which is the gesture everyone tries first.
+      const now = gap();
+      if (apart > 0 && now > 0) zoom = clamp(zoom * (apart / now), NEAR, WIDE);
+      apart = now;
+    } else {
+      yaw = clamp(yaw - (e.clientX - was.x) * 0.005, -SWEEP, SWEEP);
+      tilt = clamp(tilt + (e.clientY - was.y) * 0.004, LOW, HIGH);
+    }
+    if (calm()) draw();
+  };
+  const up = (e: PointerEvent) => {
+    held.delete(e.pointerId);
+    const from = began.get(e.pointerId);
+    began.delete(e.pointerId);
+    if (held.size < 2) apart = 0;
+    // Two quick taps in the same spot put the room back. A phone never fires dblclick,
+    // so this is worked out from the taps themselves and covers a mouse as well.
+    const still = from ? Math.hypot(e.clientX - from.x, e.clientY - from.y) < 10 : false;
+    const when = performance.now();
+    if (!still) { lastTap = 0; return; }
+    if (when - lastTap < 340 && Math.hypot(e.clientX - tappedAt.x, e.clientY - tappedAt.y) < 28) {
+      lastTap = 0;
+      reset();
+      return;
+    }
+    lastTap = when;
+    tappedAt = { x: e.clientX, y: e.clientY };
+  };
+  const roll = (e: WheelEvent) => {
+    e.preventDefault();
+    zoom = clamp(zoom * (1 + e.deltaY * 0.0012), NEAR, WIDE);
+    if (calm()) draw();
+  };
   canvas.addEventListener("pointerdown", down);
   canvas.addEventListener("pointermove", move);
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("wheel", roll, { passive: false });
 
   return {
     mood({ lamp: power, hour, books: n, trophies }: RoomMood) {

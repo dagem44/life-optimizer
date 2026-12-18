@@ -1,0 +1,90 @@
+import { expect, test } from "@playwright/test";
+import { createAccount, open } from "./helpers.ts";
+
+/**
+ * The labels are pinned to things in the room and reprojected every frame, so where one
+ * sits is a readout of where the camera is. That makes them testable in a way the canvas
+ * itself is not.
+ */
+const labelAt = (page: import("@playwright/test").Page, name: string) =>
+  page.evaluate((n) => {
+    const el = [...document.querySelectorAll<HTMLElement>(".spot")].find((e) => (e.textContent ?? "").includes(n));
+    return el ? { at: el.style.transform, hidden: el.hidden } : null;
+  }, name);
+
+const drag = async (page: import("@playwright/test").Page, dx: number, dy: number) => {
+  const box = (await page.locator(".room canvas:not(.aurora)").boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+};
+
+test.describe("moving around the room", () => {
+  test.beforeEach(async ({ page }) => {
+    await createAccount(page, "Roomer");
+    await open(page, "room", "Room");
+    await page.waitForTimeout(1500);
+  });
+
+  test("dragging sideways turns it", async ({ page }) => {
+    const before = await labelAt(page, "Body");
+    expect(before, "the room should have its labels up").not.toBeNull();
+    await drag(page, -140, 0);
+    expect((await labelAt(page, "Body"))?.at).not.toBe(before?.at);
+  });
+
+  test("dragging up and down leans the camera, which it never used to do", async ({ page }) => {
+    const before = await labelAt(page, "Body");
+    await drag(page, 0, 120);
+    expect((await labelAt(page, "Body"))?.at).not.toBe(before?.at);
+  });
+
+  test("the wheel moves you closer", async ({ page }) => {
+    const before = await labelAt(page, "Body");
+    const box = (await page.locator(".room canvas:not(.aurora)").boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -400);
+    await page.waitForTimeout(400);
+    expect((await labelAt(page, "Body"))?.at).not.toBe(before?.at);
+  });
+
+  test("a double tap puts it back where it started", async ({ page }) => {
+    const before = await labelAt(page, "Body");
+    await drag(page, -160, 90);
+    expect((await labelAt(page, "Body"))?.at).not.toBe(before?.at);
+    // Two quick taps in the same spot. A phone never fires dblclick, so the room works
+    // this out from the taps, and this test taps rather than double-clicking.
+    // Driven in the page: a double tap is a few hundred milliseconds, and a round trip
+    // out to the browser and back for each of four events does not fit inside one.
+    await page.evaluate(() => {
+      const c = document.querySelector(".room canvas:not(.aurora)")!;
+      const r = c.getBoundingClientRect();
+      const at = { clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, pointerId: 1, bubbles: true };
+      for (let i = 0; i < 2; i++) {
+        c.dispatchEvent(new PointerEvent("pointerdown", at));
+        c.dispatchEvent(new PointerEvent("pointerup", at));
+      }
+    });
+    await page.waitForTimeout(500);
+    // The room breathes, drifting a couple of pixels a frame, so "back where it started"
+    // means the camera, not an identical number.
+    const spot = (at?: string) => (at ?? "").match(/-?[\d.]+/g)?.map(Number) ?? [];
+    const [wasX = 0, wasY = 0] = spot(before?.at);
+    const [nowX = 0, nowY = 0] = spot((await labelAt(page, "Body"))?.at);
+    expect(Math.hypot(nowX - wasX, nowY - wasY)).toBeLessThan(12);
+  });
+
+  test("a label never sits up under the lights where it can't be read", async ({ page }) => {
+    await drag(page, 0, 160);
+    const lights = (await page.locator(".lights").boundingBox())!;
+    for (const el of await page.locator(".spot").all()) {
+      if (await el.isHidden()) continue;
+      const box = await el.boundingBox();
+      if (box) expect.soft(box.y, "a visible label should clear the lights").toBeGreaterThanOrEqual(lights.y + lights.height - 1);
+    }
+  });
+});

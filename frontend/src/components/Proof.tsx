@@ -13,10 +13,16 @@ const ways: Record<Way, { mark: string; word: string }> = {
  * live on the Goals page, behind a link at the bottom of a tab, which put the best thing
  * the app does three taps from anywhere. It belongs under the statement it answers.
  */
+/** "a, b and c", because a comma-separated list of three reads like a form. */
+const list = (words: string[]): string =>
+  words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+
 export function Proof({ heading = true }: { heading?: boolean }) {
   const { day } = useDay();
   const read = becoming(day);
   if (!read) return null;
+  const known = read.signs.filter((s) => s.way !== "unknown");
+  const quiet = read.signs.filter((s) => s.way === "unknown");
   return (
     <section className="proof">
       {heading && (
@@ -26,9 +32,9 @@ export function Proof({ heading = true }: { heading?: boolean }) {
         </div>
       )}
       <p className="verdict">{read.verdict}</p>
-      {read.known > 0 && (
+      {known.length > 0 && (
         <ul className="signs">
-          {read.signs.map((s) => (
+          {known.map((s) => (
             <li key={s.label} className={s.way}>
               <span className="sign-mark" aria-hidden="true">{ways[s.way].mark}</span>
               <span className="sign-text">
@@ -41,7 +47,13 @@ export function Proof({ heading = true }: { heading?: boolean }) {
           ))}
         </ul>
       )}
-      {read.known > 0 && <p className="muted small">Measured over the last fortnight against the one before it. A gap costs you nothing here.</p>}
+      {/* Readings with nothing behind them are not failures and should not each take a
+          card and a question mark. Half the page was question marks for anyone who had
+          not used the map yet. One line says the same thing. */}
+      {quiet.length > 0 && (
+        <p className="muted small">Nothing on record yet for {list(quiet.map((s) => s.label.toLowerCase()))}.</p>
+      )}
+      {known.length > 0 && <p className="muted small">Measured over the last fortnight against the one before it. A gap costs you nothing here.</p>}
     </section>
   );
 }

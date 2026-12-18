@@ -373,3 +373,12 @@ main > section:has(> .doors) { margin-top: 0.5rem; padding-top: 2rem; border-top
 .week p { margin: 0; text-wrap: pretty; }
 .week ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.25rem; }
 .week > button { justify-self: start; margin-top: 0.25rem; }
+
+/* What the AI did overnight. Quiet and factual: it is a record of moves in a game, not
+   an achievement to celebrate, and he is reading it before he has had coffee. */
+.overnight { display: grid; gap: 0.5rem; padding: 1.125rem 1.25rem; border-radius: 20px; background: var(--sunken); border: 1px solid var(--line); }
+.overnight h2 { margin: 0; }
+.overnight p.muted { margin: 0.375rem 0 0; font-size: 0.8125rem; }
+.overnight ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+.overnight li { padding-left: 0.875rem; position: relative; text-wrap: pretty; }
+.overnight li::before { content: ""; position: absolute; left: 0; top: 0.6em; width: 5px; height: 5px; border-radius: 999px; background: var(--light); }

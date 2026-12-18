@@ -323,7 +323,23 @@ export const ledgerSchema = z.object({
   })).max(400),
 });
 
+/**
+ * What the AI did to his map while he was asleep. The whole app is a game played the
+ * wrong way round, with the AI as the player and him as the character, and until now its
+ * moves were invisible: it retired things, put new ones up, and he woke to a map that
+ * had quietly changed with nothing to say so.
+ */
+export const nightNoteSchema = z.object({
+  kind: z.literal("night"),
+  date,
+  /** In its own words, short enough to read standing up. */
+  put: z.array(text(120)).max(4).default([]),
+  took: z.array(text(120)).max(4).default([]),
+});
+export type NightNote = z.infer<typeof nightNoteSchema>;
+
 export const itemSchema = z.discriminatedUnion("kind", [
+  nightNoteSchema,
   profileSchema,
   goalSchema,
   planSchema,
@@ -398,6 +414,8 @@ export interface DayState {
   rules: Rule[];
   /** Sunday write-ups, newest last. */
   reviews: Review[];
+  /** What the AI did to his map while he slept, newest last. */
+  nights: NightNote[];
   talk: Talk | null;
   world: World;
   memory: Memory;

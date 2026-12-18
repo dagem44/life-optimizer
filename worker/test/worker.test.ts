@@ -347,6 +347,22 @@ describe("the night", () => {
     restore();
   });
 
+  it("leaves a note of what it did, so the morning can say so", async () => {
+    const { env, restore } = await setUp({
+      retire: [{ id: "stale", why: "He was never going to" }],
+      add: [{ title: "Sit in the reading room", reason: "You think better there", section: "mind", wants: "library" }],
+    });
+    await nights(env, nightInPhilly);
+    const { items } = await held(env);
+    // The AI is the player in this game and it moves while he sleeps. A map that has
+    // quietly changed overnight with nothing to say so hides the whole idea.
+    const note = items.find((i) => (i as { kind?: string }).kind === "night") as { put: string[]; took: string[] } | undefined;
+    expect(note, "the night should write down what it changed").toBeTruthy();
+    expect(note!.put).toContain("Sit in the reading room");
+    expect(note!.took.length + note!.put.length).toBeGreaterThan(0);
+    restore();
+  });
+
   it("stays out of his map at every other hour", async () => {
     const { env, calls, restore } = await setUp({ retire: [], add: [] });
     expect(await nights(env, Date.parse("2026-12-18T20:00:00Z"))).toEqual({ visited: 0, changed: 0 });

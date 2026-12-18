@@ -6,7 +6,7 @@ import { Life, soundKey } from "./life.ts";
 import { itemKey } from "../../shared/logic.ts";
 import { findsPrompt, readFinds } from "../../shared/finds.ts";
 import { nightPrompt, nightSchema, picture, readNight, readWeek, week, weekPrompt, weekSchema, worthReviewing, worthThinking, type Answer } from "../../shared/night.ts";
-import type { Item, Memory, Mission, Section, World } from "../../shared/schema.ts";
+import type { Item, Memory, Mission, NightNote, Section, World } from "../../shared/schema.ts";
 import { TOOLS } from "../../shared/tools.ts";
 import { gather, stale, type Gathered } from "./events.ts";
 import { tell, type Listener } from "./push.ts";
@@ -339,9 +339,18 @@ export async function nights(env: Env, now = Date.now(), hour = 3): Promise<{ vi
     const visible = items.filter((i): i is Section => (i as { kind?: string }).kind === "section" && !(i as Section).hidden);
     const { items: write } = readNight(answer as Answer, night, missions, due.date, visible);
     if (!write.length) continue;
+    // Leave a note of what was done. The AI is the player in this game and it moves while
+    // he sleeps; a map that has quietly changed overnight with nothing to say so is the
+    // one part of the idea the app never showed him.
+    const touched = write.filter((i): i is Mission => (i as { kind?: string }).kind === "mission");
+    const note: NightNote = {
+      kind: "night", date: due.date,
+      put: touched.filter((m) => m.state === "open").slice(0, 4).map((m) => m.title),
+      took: touched.filter((m) => m.state !== "open").slice(0, 4).map((m) => m.title),
+    };
     await life.fetch("https://life/push", {
       method: "POST",
-      body: JSON.stringify({ items: write.map((item) => ({ key: itemKey(item), item })) }),
+      body: JSON.stringify({ items: [...write, note].map((item) => ({ key: itemKey(item), item })) }),
     });
     changed += write.length;
   }

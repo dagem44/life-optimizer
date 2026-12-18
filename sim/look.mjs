@@ -44,6 +44,9 @@ for (const [size, viewport] of Object.entries(sizes)) {
         detail: "", area: area[q % 5], minutes: 25, done: q < how, ...(q < how ? { doneAt: `${date}T12:00:00Z` } : {}),
       })) };
     }
+    items[`NIGHT#${days[1]}`] = { kind: "night", date: days[1],
+      took: ["Sit in the reading room at Paley", "Walk the Wissahickon before dark"],
+      put: ["Find the free hour at the Barnes", "Coffee with someone from the CS lab"] };
     items[`REVIEW#${days[3]}`] = { kind: "review", date: days[3], read: false, next: ["Protect the first hour", "One real conversation about the job hunt", "Say no to one thing"], said: "You did the writing three days running and then stopped the moment finals hit, which is the same shape as last month. The gym held, which is new. The thing you keep not doing is the one that would actually move the job hunt: talking to a person rather than a form." };
     localStorage.setItem(key, JSON.stringify(items));
   }, [key, Array.from({ length: 40 }, (_, n) => back(n))]);

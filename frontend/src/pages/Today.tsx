@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { feels, firstStep, until } from "../../../shared/lights.ts";
-import { jobState, totals } from "../../../shared/logic.ts";
+import { addDays, jobState, totals } from "../../../shared/logic.ts";
 import { tonightTopic } from "../../../shared/world.ts";
 import type { Plan, Quest } from "../../../shared/schema.ts";
 import { areaNames, DemoTag } from "../components/ui.tsx";
@@ -39,11 +39,42 @@ export function Today() {
         </details>
       )}
 
+      <Overnight />
       {!day.health.find((h) => h.date === day.date)?.energy && <section><h2>How's your battery?</h2><Battery /></section>}
       {state === "ready" && plan ? <QuestLog plan={plan} /> : <NoPlan state={state} />}
       <FromMap />
       <Stats />
     </>
+  );
+}
+
+/**
+ * This is a game played the wrong way round: the AI is the player and he is the
+ * character. It moves while he sleeps, retiring things from his map and putting new ones
+ * up. Until now he woke to a map that had quietly changed and nothing anywhere said so,
+ * which hid the one thing that makes this app different from a habit tracker.
+ */
+function Overnight() {
+  const { day } = useDay();
+  const last = day.nights.at(-1);
+  // Last night's only. An old note read in the morning is a lie about what just happened.
+  if (!last || last.date < addDays(day.date, -1) || (!last.put.length && !last.took.length)) return null;
+  return (
+    <section className="overnight">
+      <h2>While you were asleep</h2>
+      {last.took.length > 0 && (
+        <>
+          <p className="muted">Took off your map</p>
+          <ul>{last.took.map((t) => <li key={t}>{t}</li>)}</ul>
+        </>
+      )}
+      {last.put.length > 0 && (
+        <>
+          <p className="muted">Put up instead</p>
+          <ul>{last.put.map((t) => <li key={t}>{t}</li>)}</ul>
+        </>
+      )}
+    </section>
   );
 }
 

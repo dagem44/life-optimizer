@@ -64,8 +64,32 @@ export function Room({ active, go }: { active: boolean; go: (page: string) => vo
       </div>
       <button className="glass round write" onClick={capture} aria-label="Write something down"><Icon name="pen" /></button>
       <LightRow onOpen={() => setLit(true)} />
+      <WeekCard />
       <NowCard onWorld={() => go("world")} />
       {lit && <LightsSheet go={go} onClose={() => setLit(false)} />}
     </div>
+  );
+}
+
+/**
+ * What it made of his week, waiting for him on Sunday evening. Shown once: it's a letter,
+ * not a dashboard, and a letter that keeps reappearing stops being read.
+ */
+function WeekCard() {
+  const { day, save } = useDay();
+  const review = day.reviews.filter((r) => !r.read).at(-1);
+  if (!review) return null;
+  return (
+    <aside className="week glass">
+      <h2>Your week</h2>
+      <p>{review.said}</p>
+      {review.next.length > 0 && (
+        <>
+          <h3>This coming week</h3>
+          <ul>{review.next.map((n) => <li key={n}>{n}</li>)}</ul>
+        </>
+      )}
+      <button className="quiet" onClick={() => void save({ ...review, read: true })}>Got it</button>
+    </aside>
   );
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import worker, { cleanSchema, nights, readAsk, rounds, toClaude, Usage, type Env } from "../src/index.ts";
+import worker, { cleanSchema, nights, readAsk, rounds, toClaude, Usage, weeks, type Env } from "../src/index.ts";
 import { Life } from "../src/life.ts";
 
 const PASS = "a-long-enough-passcode", SITE = "https://dagem44.github.io";
@@ -340,5 +340,53 @@ describe("the night", () => {
 
   it("doesn't visit an account it has never heard from", async () => {
     expect(await nights(makeEnv(), nightInPhilly)).toEqual({ visited: 0, changed: 0 });
+  });
+});
+
+describe("Sunday evening", () => {
+  // 2026-12-20 is a Sunday. 23:30 UTC is 18:30 in Philadelphia.
+  const sundayEvening = Date.parse("2026-12-20T23:30:00Z");
+  const setUp = async (answer: unknown) => {
+    const env = makeEnv();
+    const real = globalThis.fetch;
+    const asked: string[] = [];
+    globalThis.fetch = (async (_u: string, o: { body?: string }) => {
+      asked.push(JSON.parse(o.body!).system as string);
+      return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(answer) }] }), { headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    await worker.fetch(new Request("https://w.dev/items", {
+      method: "POST", headers: { origin: SITE, authorization: `Bearer ${PASS}`, "x-life": "riley" },
+      body: JSON.stringify({ zone: "America/New_York", items: [
+        { key: "PLAN#2026-12-16", item: { kind: "plan", date: "2026-12-16", status: "ready", focus: "", quests: [
+          { id: "q1", time: "09:00", title: "Write the cover letter", detail: "", area: "work", done: true, doneAt: "then" },
+          { id: "q2", time: "18:00", title: "Gym", detail: "", area: "body", done: false },
+        ] } },
+      ] }),
+    }), env);
+    return { env, asked, restore: () => { globalThis.fetch = real; } };
+  };
+
+  it("writes the letter on Sunday evening, once", async () => {
+    const { env, asked, restore } = await setUp({ said: "x".repeat(120), next: ["Protect your mornings"] });
+    expect(await weeks(env, sundayEvening)).toEqual({ written: 1 });
+    expect(asked[0]).toContain("It's Sunday evening");
+    expect(await weeks(env, sundayEvening + 60_000)).toEqual({ written: 0 });
+
+    const res = await worker.fetch(new Request("https://w.dev/items?since=0", { headers: { origin: SITE, authorization: `Bearer ${PASS}`, "x-life": "riley" } }), env);
+    const { items } = (await res.json()) as { items: { kind: string; next?: string[] }[] };
+    expect(items.find((i) => i.kind === "review")).toMatchObject({ next: ["Protect your mornings"], read: false });
+    restore();
+  });
+
+  it("says nothing on a Monday", async () => {
+    const { env, restore } = await setUp({ said: "x".repeat(120), next: [] });
+    expect(await weeks(env, Date.parse("2026-12-21T23:30:00Z"))).toEqual({ written: 0 });
+    restore();
+  });
+
+  it("says nothing at the wrong hour of a Sunday", async () => {
+    const { env, restore } = await setUp({ said: "x".repeat(120), next: [] });
+    expect(await weeks(env, Date.parse("2026-12-20T14:00:00Z"))).toEqual({ written: 0 });
+    restore();
   });
 });

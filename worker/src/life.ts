@@ -140,6 +140,22 @@ export class Life {
       const all = await this.storage.list<Kept>({ prefix: ITEM });
       return Response.json({ due: true, date: when.date, items: [...all.values()].map((k) => k.item) });
     }
+    // Sunday evening, while he's out living it rather than reading about it.
+    if (url.pathname === "/sunday") {
+      const now = Number(url.searchParams.get("now")) || Date.now();
+      const hour = Number(url.searchParams.get("hour") ?? 18);
+      const zone = await this.storage.get<string>("zone");
+      const when = localNow(zone, now);
+      if (!when || when.hour !== hour || !isSunday(when.date)) return Response.json({ due: false });
+      if ((await this.storage.get<string>("reviewed")) === when.date) return Response.json({ due: false });
+      const all = await this.storage.list<Kept>({ prefix: ITEM });
+      return Response.json({ due: true, date: when.date, items: [...all.values()].map((k) => k.item) });
+    }
+    if (url.pathname === "/reviewed") {
+      if (typeof body?.date === "string") await this.storage.put("reviewed", body.date);
+      return Response.json({ ok: true });
+    }
+
     // Written only once the night has finished, so a failure is retried next hour.
     if (url.pathname === "/thought") {
       if (typeof body?.date === "string") await this.storage.put("thought", body.date);
@@ -231,3 +247,6 @@ export function whatToSay(kind: "morning" | "evening", date: string, items: Map<
   const done = quests.filter((q) => q.done).length;
   return { title: "How did today go?", body: `${done} of ${quests.length} done. Two minutes and tomorrow gets written.`, tag: `evening-${date}` };
 }
+
+/** Read off the date itself, so it stays the Sunday where he is. */
+export const isSunday = (date: string): boolean => new Date(`${date}T12:00:00Z`).getUTCDay() === 0;

@@ -158,3 +158,84 @@ export function readNight(answer: Answer, n: Night, missions: Mission[], today: 
 }
 
 const text = (v: unknown, max: number): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+// ---------- Sunday ----------
+
+/** Seven days of his, as plainly as it can be put. */
+export interface Week {
+  date: string;
+  identity: string;
+  notes: Memory["core"];
+  rules: string[];
+  days: { date: string; finished: string[]; missed: string[]; letGo: string[] }[];
+  went: string[];
+  weight: { first?: number; last?: number };
+}
+
+export function week(items: Item[], sunday: string): Week {
+  const of = <T extends Item["kind"]>(kind: T) => items.filter((i): i is Extract<Item, { kind: T }> => i.kind === kind);
+  const memory = of("memory")[0];
+  const days = (of("plan") as Plan[])
+    .filter((p) => within(p.date, sunday, 7))
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((p) => ({
+      date: p.date,
+      finished: p.quests.filter((q) => q.done && q.doneAt).map((q) => q.title),
+      // Let go on purpose is a choice he made, and is counted apart from simply not doing it.
+      letGo: p.quests.filter((q) => q.done && !q.doneAt).map((q) => q.title),
+      missed: p.quests.filter((q) => !q.done).map((q) => q.title),
+    }));
+  const weights = of("weight").filter((w) => within(w.date, sunday, 7)).sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    date: sunday,
+    identity: of("profile")[0]?.identity ?? "",
+    notes: memory?.core ?? { about: "", people: "", now: "", style: "", avoid: "" },
+    rules: of("rule").map((r) => r.text).slice(0, 12),
+    days,
+    went: of("mission").filter((m) => m.state === "done" && within(m.touched, sunday, 7)).map((m) => m.title),
+    weight: { first: weights[0]?.lb, last: weights.at(-1)?.lb },
+  };
+}
+
+/** A week he wasn't in is not a week worth reviewing. */
+export const worthReviewing = (w: Week): boolean =>
+  w.days.some((d) => d.finished.length || d.missed.length) || w.went.length > 0;
+
+export function weekPrompt(w: Week): string {
+  const done = w.days.reduce((n, d) => n + d.finished.length, 0);
+  const asked = w.days.reduce((n, d) => n + d.finished.length + d.missed.length + d.letGo.length, 0);
+  return [
+    "It's Sunday evening. You're writing to one person about the week they just had. You know them; you've been with them all week.",
+    w.identity ? `Who they said they're becoming: ${w.identity}` : "",
+    w.notes.about ? `Who they are: ${w.notes.about}` : "",
+    w.notes.now ? `What's going on: ${w.notes.now}` : "",
+    w.rules.length ? `What they've told you about how to talk to them:\n${w.rules.map((r) => `- ${r}`).join("\n")}` : "",
+    "",
+    `Their week, day by day:\n${w.days.map((d) => `- ${d.date}: did ${d.finished.join(", ") || "nothing"}${d.missed.length ? ` | didn't get to ${d.missed.join(", ")}` : ""}${d.letGo.length ? ` | let go on purpose: ${d.letGo.join(", ")}` : ""}`).join("\n") || "- nothing planned"}`,
+    w.went.length ? `Places they actually went: ${w.went.join("; ")}` : "",
+    w.weight.first !== undefined && w.weight.last !== undefined ? `Weight: ${w.weight.first} to ${w.weight.last} lb` : "",
+    `In all: ${done} of ${asked} things done.`,
+    "",
+    "said: four or five sentences, straight to them. Tell them how the week actually went, including when the answer is badly. Name the specific thing that worked and the specific thing that didn't; a week summed up as \"some ups and downs\" is worth nothing to them. Don't congratulate them for showing up, and don't soften a bad week into a good one. Equally, don't scold: they already know. What you're for is seeing the pattern they can't see from inside it.",
+    "Letting something go on purpose is a decision, not a failure. Count it as one.",
+    `next: up to three things to aim at this coming week, each under twelve words, built on what this week actually showed. Fewer is better. If one thing matters more than the rest, say only that one.`,
+  ].filter(Boolean).join("\n");
+}
+
+export const weekSchema = {
+  type: "object",
+  properties: {
+    said: { type: "string", maxLength: 900 },
+    next: { type: "array", items: { type: "string", maxLength: 120 } },
+  },
+  required: ["said", "next"],
+  additionalProperties: false,
+} as const;
+
+/** Checked the same way as the night's, and for the same reason. */
+export function readWeek(answer: { said?: unknown; next?: unknown }, sunday: string): Item | null {
+  const said = text(answer.said, 900);
+  if (said.length < 40) return null;
+  const next = (Array.isArray(answer.next) ? answer.next : []).map((t) => text(t, 120)).filter(Boolean).slice(0, 3);
+  return { kind: "review", date: sunday, said, next, read: false };
+}

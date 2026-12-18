@@ -230,6 +230,19 @@ export const ruleSchema = z.object({
   made: date,
 });
 
+/**
+ * What it made of his week, written on a Sunday evening while he's out living it.
+ * Honest rather than kind: a week that went badly should read like one.
+ */
+export const reviewSchema = z.object({
+  kind: z.literal("review"),
+  /** The Sunday it was written. One per week. */
+  date,
+  said: text(900),
+  next: z.array(text(120)).max(3),
+  read: z.boolean().default(false),
+});
+
 export const talkSchema = z.object({
   kind: z.literal("talk"),
   date,
@@ -330,6 +343,7 @@ export const itemSchema = z.discriminatedUnion("kind", [
   missionSchema,
   sectionSchema,
   personSchema,
+  reviewSchema,
   ruleSchema,
   talkSchema,
   worldSchema,
@@ -352,6 +366,7 @@ export type Insight = z.infer<typeof insightSchema>;
 export type Mission = z.infer<typeof missionSchema>;
 export type Section = z.infer<typeof sectionSchema>;
 export type Person = z.infer<typeof personSchema>;
+export type Review = z.infer<typeof reviewSchema>;
 export type Rule = z.infer<typeof ruleSchema>;
 export type Talk = z.infer<typeof talkSchema>;
 export type World = z.infer<typeof worldSchema>;
@@ -389,6 +404,8 @@ export interface DayState {
   people: Person[];
   /** What he has told the AI to do differently, oldest first. */
   rules: Rule[];
+  /** Sunday write-ups, newest last. */
+  reviews: Review[];
   talk: Talk | null;
   world: World;
   memory: Memory;

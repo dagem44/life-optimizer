@@ -4,7 +4,7 @@
 // Nothing anyone writes is ever logged.
 import { Life, soundKey } from "./life.ts";
 import { itemKey } from "../../shared/logic.ts";
-import { nightPrompt, nightSchema, picture, readNight, worthThinking, type Answer } from "../../shared/night.ts";
+import { nightPrompt, nightSchema, picture, readNight, readWeek, week, weekPrompt, weekSchema, worthReviewing, worthThinking, type Answer } from "../../shared/night.ts";
 import type { Item, Mission } from "../../shared/schema.ts";
 import { TOOLS } from "../../shared/tools.ts";
 import { gather, stale, type Gathered } from "./events.ts";
@@ -112,7 +112,7 @@ export default {
   async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
     // Nudges first: a slow events fetch must never cost him his morning.
     // Nudges first, then the night, then the events: each must not delay the one before.
-    ctx.waitUntil(rounds(env).then(() => nights(env)).then(() => refreshEvents(env)));
+    ctx.waitUntil(rounds(env).then(() => nights(env)).then(() => weeks(env)).then(() => refreshEvents(env)));
   },
 
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -325,4 +325,28 @@ export async function nights(env: Env, now = Date.now(), hour = 3): Promise<{ vi
     changed += write.length;
   }
   return { visited, changed };
+}
+
+/**
+ * Sunday evening. One honest look back at the week, and up to three things to aim at.
+ * Written while he's out living it, so it's waiting rather than interrupting.
+ */
+export async function weeks(env: Env, now = Date.now(), hour = 18): Promise<{ written: number }> {
+  const { everyone } = (await (await roster(env).fetch("https://life/everyone")).json()) as { everyone: string[] };
+  let written = 0;
+  for (const who of everyone) {
+    const life = env.LIFE.get(env.LIFE.idFromName(who));
+    const due = (await (await life.fetch(`https://life/sunday?now=${now}&hour=${hour}`)).json()) as { due: boolean; date?: string; items?: Item[] };
+    if (!due.due || !due.date) continue;
+    await life.fetch("https://life/reviewed", { method: "POST", body: JSON.stringify({ date: due.date }) });
+
+    const theirs = week(due.items ?? [], due.date);
+    if (!worthReviewing(theirs)) continue;
+    const answer = await think(env, weekPrompt(theirs), "How did their week go?", weekSchema);
+    const review = answer ? readWeek(answer as { said?: unknown; next?: unknown }, due.date) : null;
+    if (!review) continue;
+    await life.fetch("https://life/push", { method: "POST", body: JSON.stringify({ items: [{ key: itemKey(review), item: review }] }) });
+    written++;
+  }
+  return { written };
 }

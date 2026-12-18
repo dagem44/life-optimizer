@@ -318,3 +318,12 @@ iframe.tall { aspect-ratio: 9 / 16; max-height: 70dvh; width: auto; margin: auto
    from the ones above it: not what to do, but what was wrong. */
 .not-me { margin-top: 0.75rem; padding-top: 0.875rem; border-top: 1px solid var(--line); display: grid; gap: 0.625rem; }
 .not-me > p { margin: 0; font-weight: 600; }
+
+/* The Sunday letter. It sits above the day because it's about the week behind him,
+   and it goes for good once he's read it. */
+.week { position: absolute; inset: auto 1rem 7.5rem; z-index: 6; display: grid; gap: 0.5rem; padding: 1.125rem 1.25rem; max-height: 60vh; overflow: auto; }
+.week h2 { margin: 0; font: 600 1.125rem var(--display); letter-spacing: -0.02em; }
+.week h3 { margin: 0.25rem 0 0; font-size: 0.9375rem; color: var(--muted); font-weight: 600; }
+.week p { margin: 0; text-wrap: pretty; }
+.week ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.25rem; }
+.week > button { justify-self: start; margin-top: 0.25rem; }

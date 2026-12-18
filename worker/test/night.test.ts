@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { blankProfile } from "../../shared/logic.ts";
-import { nightPrompt, picture, readNight, worthThinking, type Answer, type Night } from "../../shared/night.ts";
+import { nightPrompt, picture, readNight, readWeek, week, weekPrompt, worthReviewing, worthThinking, type Answer, type Night } from "../../shared/night.ts";
 import type { Item, Mission } from "../../shared/schema.ts";
 
 const today = "2026-12-17";
@@ -103,5 +103,61 @@ describe("what it's allowed to do with the answer", () => {
   it("an empty answer changes nothing", () => {
     expect(read({ retire: [], add: [] }).items).toHaveLength(0);
     expect(read({}).items).toHaveLength(0);
+  });
+});
+
+describe("the Sunday letter", () => {
+  const sunday = "2026-12-20";
+  const dayOf = (date: string, finished: string[], missed: string[] = [], letGo: string[] = []): Item => ({
+    kind: "plan", date, status: "ready", focus: "",
+    quests: [
+      ...finished.map((title, n) => ({ id: `f${n}`, time: "09:00", title, detail: "", area: "work" as const, done: true, doneAt: "then" })),
+      ...missed.map((title, n) => ({ id: `m${n}`, time: "10:00", title, detail: "", area: "work" as const, done: false })),
+      ...letGo.map((title, n) => ({ id: `l${n}`, time: "11:00", title, detail: "", area: "work" as const, done: true })),
+    ],
+  });
+  const theirs: Item[] = [
+    { ...blankProfile(sunday), name: "Dagem", identity: "Someone who finishes things" },
+    dayOf("2026-12-15", ["Write the cover letter"], ["Gym"]),
+    dayOf("2026-12-16", [], ["Gym", "Read ten pages"], ["Call the recruiter"]),
+    { kind: "weight", date: "2026-12-15", lb: 190 },
+    { kind: "weight", date: "2026-12-19", lb: 188 },
+  ];
+
+  it("counts what he did, what he didn't, and what he dropped on purpose, apart", () => {
+    const w = week(theirs, sunday);
+    expect(w.days).toHaveLength(2);
+    expect(w.days[0]).toMatchObject({ finished: ["Write the cover letter"], missed: ["Gym"], letGo: [] });
+    expect(w.days[1]).toMatchObject({ finished: [], missed: ["Gym", "Read ten pages"], letGo: ["Call the recruiter"] });
+    expect(w.weight).toEqual({ first: 190, last: 188 });
+  });
+
+  it("leaves out the weeks before this one", () => {
+    const w = week([...theirs, dayOf("2026-11-01", ["Ancient history"])], sunday);
+    expect(w.days.flatMap((d) => d.finished)).not.toContain("Ancient history");
+  });
+
+  it("doesn't write to someone who wasn't there", () => {
+    expect(worthReviewing(week([], sunday))).toBe(false);
+    expect(worthReviewing(week(theirs, sunday))).toBe(true);
+  });
+
+  it("asks for the specific thing, not a shrug", () => {
+    const said = weekPrompt(week(theirs, sunday));
+    expect(said).toContain("1 of 5 things done");
+    expect(said).toContain("let go on purpose: Call the recruiter");
+    expect(said).toContain("Letting something go on purpose is a decision");
+    expect(said).toMatch(/don't soften a bad week/i);
+  });
+
+  it("won't save a letter too thin to be worth reading", () => {
+    expect(readWeek({ said: "Good week!", next: [] }, sunday)).toBeNull();
+    expect(readWeek({ said: 7, next: [] }, sunday)).toBeNull();
+  });
+
+  it("keeps at most three things to aim at", () => {
+    const review = readWeek({ said: "x".repeat(60), next: ["one", "two", "three", "four", ""] }, sunday);
+    expect(review).toMatchObject({ kind: "review", date: sunday, read: false });
+    expect((review as { next: string[] }).next).toEqual(["one", "two", "three"]);
   });
 });

@@ -78,6 +78,22 @@ test.describe("moving around the room", () => {
     expect(Math.hypot(nowX - wasX, nowY - wasY)).toBeLessThan(12);
   });
 
+  test("hiding a label actually hides it", async ({ page }) => {
+    // display on .spot outranked the hidden attribute, so setting hidden did nothing at
+    // all and a label kept showing through the level badge. Checked on a spare element,
+    // because the draw loop sets hidden on the real ones every frame.
+    const display = await page.evaluate(() => {
+      const el = document.createElement("button");
+      el.className = "spot";
+      el.hidden = true;
+      document.querySelector(".spots")!.append(el);
+      const how = getComputedStyle(el).display;
+      el.remove();
+      return how;
+    });
+    expect(display).toBe("none");
+  });
+
   test("a label never sits up under the lights where it can't be read", async ({ page }) => {
     await drag(page, 0, 160);
     const lights = (await page.locator(".lights").boundingBox())!;

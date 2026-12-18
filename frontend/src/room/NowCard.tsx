@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { away, daylight, firstStep, tiny, until } from "../../../shared/lights.ts";
 import { jobState } from "../../../shared/logic.ts";
 import type { Plan, Quest } from "../../../shared/schema.ts";
-import { tonightTopic } from "../../../shared/world.ts";
+import { gained, progress, tonightTopic } from "../../../shared/world.ts";
 import { Focus } from "../components/Focus.tsx";
 import { useDay } from "../data/DayContext.tsx";
 import { burst } from "../lib/anim.ts";
@@ -29,15 +29,27 @@ export function oneThing(plan: Plan | null, clock: string): Quest | undefined {
 
 /** Every way a quest can end. Letting one go is a choice too, so it isn't a failure and leaves no mark. */
 export function useQuests(plan: Plan | null) {
-  const { save } = useDay();
+  const { day, save } = useDay();
   const { say } = useShell();
   const put = (id: string, next: Partial<Quest>, text: string) => {
     if (!plan) return;
     void save({ ...plan, quests: plan.quests.map((q) => (q.id === id ? { ...q, ...next } : q)) });
     say(text, () => void save(plan));
   };
+  /** What finishing this one is worth, so the moment is felt and not just recorded. */
+  const worth = (q: Quest): string => {
+    if (!plan) return "";
+    const after = { ...plan, quests: plan.quests.map((x) => (x.id === q.id ? { ...x, done: true, doneAt: "now" } : x)) };
+    const others = day.plans.filter((p) => p.date !== plan.date);
+    return gained(progress(day.missions, day.plans), progress(day.missions, [...others, after]));
+  };
   return {
-    finish: (q: Quest) => put(q.id, { done: true, doneAt: new Date().toISOString() }, plan && plan.quests.filter((x) => !x.done).length === 1 ? "That's everything. The rest of today is yours." : "Done. What's next is up."),
+    finish: (q: Quest) => {
+      const got = worth(q);
+      const last = plan ? plan.quests.filter((x) => !x.done).length === 1 : false;
+      const text = last ? "That's everything. The rest of today is yours." : "Done. What's next is up.";
+      put(q.id, { done: true, doneAt: new Date().toISOString() }, got ? `${got}. ${text}` : text);
+    },
     letGo: (q: Quest) => put(q.id, { done: true, doneAt: undefined }, "Let go on purpose. That counts as a choice."),
     later: (q: Quest) => {
       const [h = 0, m = 0] = clockNow().split(":").map(Number);

@@ -2,7 +2,7 @@
 // what tonight's conversation is about. No AI in here, so all of it can be tested.
 import { addDays, daysBetween } from "./logic.ts";
 import { metres, type Place } from "./places.ts";
-import type { Insight, Item, Memory, Mission, Person, PlaceType, Section, World } from "./schema.ts";
+import type { Insight, Item, Memory, Mission, Person, PlaceType, Plan, Section, World } from "./schema.ts";
 
 export const FADE_DAYS = 30;
 export const DRAWER_DAYS = 60;
@@ -48,10 +48,32 @@ export function allSections(saved: Section[]): Section[] {
 /** Time given to faith and people lights the room. It never earns points. */
 const LIGHT_SECTIONS = new Set(["values", "people"]);
 export const earnsLight = (m: Pick<Mission, "section">) => LIGHT_SECTIONS.has(m.section);
-export function progress(missions: Mission[]) {
-  const done = missions.filter((m) => m.state === "done");
-  const xp = done.filter((m) => !earnsLight(m)).length * 60;
-  return { xp, level: Math.floor(xp / 180) + 1, next: (xp % 180) / 180 };
+
+/** A day's quest is smaller than going somewhere new, and counts for less. */
+export const QUEST_XP = 20;
+export const MISSION_XP = 60;
+const PER_LEVEL = 180;
+
+/**
+ * It only ever goes up. Missing a day, letting something go, or not opening the app for a
+ * fortnight costs nothing: losing points on a bad week is what makes people quit these
+ * apps, and the week you'd lose them is the week you most need a reason to come back.
+ *
+ * Letting a quest go on purpose earns nothing, but it takes nothing either. It's a choice,
+ * not a failure.
+ */
+export function progress(missions: Mission[], plans: Plan[] = []) {
+  const went = missions.filter((m) => m.state === "done" && !earnsLight(m)).length;
+  const finished = plans.reduce((n, p) => n + p.quests.filter((q) => q.done && q.doneAt).length, 0);
+  const xp = went * MISSION_XP + finished * QUEST_XP;
+  return { xp, level: Math.floor(xp / PER_LEVEL) + 1, next: (xp % PER_LEVEL) / PER_LEVEL };
+}
+
+/** What to tell him when something lands, so finishing is felt and not just recorded. */
+export function gained(before: { xp: number; level: number }, after: { xp: number; level: number }): string {
+  const xp = after.xp - before.xp;
+  if (xp <= 0) return "";
+  return after.level > before.level ? `+${xp}. Level ${after.level}.` : `+${xp}`;
 }
 
 /** 0 to 1: how bright the lamp is, from the last week of faith and people. */

@@ -160,6 +160,7 @@ export function buildDay(date: string, items: Item[], photoUrls: DayState["photo
     profile: items.find((i): i is Profile => i.kind === "profile") ?? null,
     goals: items.filter((i): i is Goal => i.kind === "goal").sort((a, b) => a.due.localeCompare(b.due)),
     plan: plans.find((p) => p.date === date) ?? null,
+    plans,
     nextPlan: plans.find((p) => p.date === addDays(date, 1)) ?? null,
     foods: items
       .filter((i): i is Food => i.kind === "food" && i.date === date)

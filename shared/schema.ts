@@ -371,6 +371,8 @@ export interface DayState {
   profile: Profile | null;
   goals: Goal[];
   plan: Plan | null;
+  /** Every day he has planned, so what he finished keeps counting after today. */
+  plans: Plan[];
   nextPlan: Plan | null;
   foods: Food[];
   /** Last 90 days, oldest first. */

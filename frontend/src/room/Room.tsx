@@ -18,7 +18,7 @@ export function Room({ active, go }: { active: boolean; go: (page: string) => vo
   const room = useRef<ReturnType<typeof makeRoom> | null>(null);
   const [flat, setFlat] = useState(false);
   const [lit, setLit] = useState(false);
-  const { level, next } = progress(day.missions);
+  const { level, next } = progress(day.missions, day.plans);
   const lamp = lampOf(day).level ?? 0;
 
   useEffect(() => {

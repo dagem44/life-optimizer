@@ -118,6 +118,9 @@ input, textarea, select { border-radius: 16px; background: var(--sunken); }
 /* World */
 .city { position: absolute !important; inset: 0; background: #06202a; }
 .city .maplibregl-ctrl-bottom-right { bottom: calc(5.25rem + env(safe-area-inset-bottom)); }
+/* Clear of the address bar and the row of tools above it. */
+.city .maplibregl-ctrl-top-right { top: 7.75rem; }
+.city .maplibregl-ctrl-top-right .maplibregl-ctrl { margin: 0 0.75rem 0 0; }
 .city .maplibregl-ctrl-attrib.maplibregl-ctrl { background: rgb(6 36 47 / 0.85); color: var(--muted); font: 400 0.75rem "Onest Variable", sans-serif; }
 .city .maplibregl-ctrl-attrib.maplibregl-ctrl a { color: var(--ink); }
 .city .maplibregl-ctrl-attrib-button { filter: invert(0.85); }
@@ -174,6 +177,11 @@ input, textarea, select { border-radius: 16px; background: var(--sunken); }
 
 .cards { position: absolute; inset: auto 0 calc(6.25rem + env(safe-area-inset-bottom)); display: flex; gap: 0.75rem; list-style: none; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 1rem max(1rem, 50vw - 8.75rem); }
 .cards::-webkit-scrollbar { display: none; }
+/* The side padding centres one card, which is right on a phone and wrong on a laptop:
+   it leaves a quarter of the screen empty each side and cuts the next card against the
+   edge. With room for several, show several. safe keeps the first reachable when they
+   overflow. */
+@media (width >= 64rem) { .cards { padding-inline: 1.5rem; justify-content: safe center; } }
 .cards > li { flex: 0 0 17.5rem; scroll-snap-align: center; display: grid; animation: ride linear both; animation-timeline: view(inline); }
 @keyframes ride { 0% { scale: 0.86; opacity: 0.55; } 50% { scale: 1; opacity: 1; } 100% { scale: 0.86; opacity: 0.55; } }
 .cards > li > * { position: relative; display: grid; align-content: start; gap: 0.25rem; width: 100%; min-height: 8.25rem; padding: 1rem 1.125rem; text-align: left; font-weight: 400; background: linear-gradient(160deg, color-mix(in oklab, var(--c, #5ff0d0) 24%, #0b303d), #08262f 75%); border: 1px solid color-mix(in oklab, var(--c, #5ff0d0) 45%, transparent); box-shadow: 0 18px 40px -18px #000; }

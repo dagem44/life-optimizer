@@ -68,7 +68,10 @@ export class City {
     // A compass you can grab: drag it sideways to spin the city, up and down to lean the
     // camera over. Rotating was already possible by holding ctrl and dragging the map,
     // but nothing on screen said so, so nobody found it. Clicking it points north again.
-    this.map.addControl(new NavigationControl({ showZoom: false, showCompass: true, visualizePitch: true }), "bottom-right");
+    // Top right, under the other map controls. The bottom right corner is already holding
+    // the attribution, the mission cards and the dock, and the compass was being squeezed
+    // off the edge of a phone between them.
+    this.map.addControl(new NavigationControl({ showZoom: false, showCompass: true, visualizePitch: true }), "top-right");
     this.map.setStyle("https://tiles.openfreemap.org/styles/dark", { transformStyle: (_old, next) => recolour(next) });
     this.map.getCanvas().setAttribute("aria-label", "Map of your area. Every mission is also in the cards below.");
     this.turnable(box);

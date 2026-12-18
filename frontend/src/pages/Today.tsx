@@ -104,6 +104,7 @@ function Stats() {
 
 function QuestLog({ plan }: { plan: Plan }) {
   const { day, save } = useDay();
+  const { say } = useShell();
   const now = useClock();
   const { finish } = useQuests(plan);
   const [all, setAll] = useState(false);
@@ -189,15 +190,42 @@ function QuestLog({ plan }: { plan: Plan }) {
       {open && (
         <QuestCard
           quest={open} plan={plan}
+          roomLeft={pushedTo(open, now) !== null}
           onClose={() => setOpen(null)}
           onStart={() => (setOpen(null), setFocus(open))}
           onFinish={() => (setOpen(null), finish(open))}
           onLetGo={() => { setOpen(null); void save({ ...plan, quests: plan.quests.map((x) => (x.id === open.id ? { ...x, done: true, doneAt: undefined } : x)) }); }}
+          onLater={() => {
+            const when = pushedTo(open, now);
+            if (!when) return;
+            setOpen(null);
+            void save({
+              ...plan,
+              quests: plan.quests
+                .map((x) => (x.id === open.id ? { ...x, time: when } : x))
+                .sort((a, b) => minutesIntoDay(a.time) - minutesIntoDay(b.time)),
+            });
+            say(`Moved to ${formatTime(when)}.`);
+          }}
         />
       )}
       {focus && <Focus title={focus.title} first={firstStep(focus)} onClose={() => setFocus(null)} onDone={() => (setFocus(null), finish(focus))} />}
     </section>
   );
+}
+
+/**
+ * Where a quest lands when he says not now: a couple of hours on, or null when there is
+ * no room left before the night is over, in which case the app says nothing about it
+ * rather than offering to move something to half past midnight.
+ */
+export function pushedTo(quest: Quest, now: string): string | null {
+  // Rounded as a whole, not minute-of-the-hour: rounding 55 on its own gives :00 of the
+  // same hour and quietly moves the thing an hour backwards.
+  const at = Math.round((Math.max(minutesIntoDay(now), minutesIntoDay(quest.time)) + 120) / 15) * 15;
+  if (at > minutesIntoDay("23:30")) return null;
+  const h = (Math.floor(at / 60) + 4) % 24;
+  return `${String(h).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}`;
 }
 
 function NoPlan({ state }: { state: string | null }) {
@@ -229,9 +257,9 @@ function NoPlan({ state }: { state: string | null }) {
 }
 
 /** Everything about one quest, for the tap that means "tell me more" rather than "done". */
-function QuestCard({ quest, plan, onClose, onStart, onFinish, onLetGo }: {
-  quest: Quest; plan: Plan;
-  onClose: () => void; onStart: () => void; onFinish: () => void; onLetGo: () => void;
+function QuestCard({ quest, plan, onClose, onStart, onFinish, onLetGo, onLater, roomLeft }: {
+  quest: Quest; plan: Plan; roomLeft: boolean;
+  onClose: () => void; onStart: () => void; onFinish: () => void; onLetGo: () => void; onLater: () => void;
 }) {
   const letGo = quest.done && !quest.doneAt;
   return (
@@ -248,7 +276,9 @@ function QuestCard({ quest, plan, onClose, onStart, onFinish, onLetGo }: {
         <div className="quest-actions">
           <button className="primary" onClick={onStart}>Start, 2 min</button>
           <button className="quiet" onClick={onFinish}>Mark it done</button>
-          {/* Letting go is a choice, not a failure: the app never counts it against him. */}
+          {/* Not now is not the same as not at all, and it is the thing people reach for
+              most in anything that plans a day. Letting go stays, for when he means it. */}
+          {roomLeft && <button className="quiet" onClick={onLater}>Later today</button>}
           <button className="link" onClick={onLetGo}>Let it go today</button>
         </div>
       )}

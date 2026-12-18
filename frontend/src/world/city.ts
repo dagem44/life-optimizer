@@ -1,6 +1,6 @@
 // The living map. The real city (OpenFreeMap) is recoloured so it is dark until he has
 // been somewhere, and then it glows.
-import { Map as GlMap, Marker, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type StyleSpecification } from "maplibre-gl";
+import { Map as GlMap, Marker, NavigationControl, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource, type StyleSpecification } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Place } from "../../../shared/places.ts";
@@ -65,8 +65,13 @@ export class City {
       zoom: 15.3, pitch: 58, bearing: -24, minZoom: 11, maxPitch: 72, attributionControl: { compact: true },
       canvasContextAttributes: { antialias: true },
     });
+    // A compass you can grab: drag it sideways to spin the city, up and down to lean the
+    // camera over. Rotating was already possible by holding ctrl and dragging the map,
+    // but nothing on screen said so, so nobody found it. Clicking it points north again.
+    this.map.addControl(new NavigationControl({ showZoom: false, showCompass: true, visualizePitch: true }), "bottom-right");
     this.map.setStyle("https://tiles.openfreemap.org/styles/dark", { transformStyle: (_old, next) => recolour(next) });
     this.map.getCanvas().setAttribute("aria-label", "Map of your area. Every mission is also in the cards below.");
+    this.turnable(box);
     this.ready = new Promise((resolve) => this.map.once("style.load", () => {
       this.map.setSky({ "sky-color": "#041a24", "horizon-color": "#17606a", "fog-color": "#0a3542", "sky-horizon-blend": 0.7, "horizon-fog-blend": 0.6, "fog-ground-blend": 0.55 });
       this.map.setLight({ anchor: "viewport", color: "#fff0d8", intensity: 0.35, position: [1.4, 200, 35] });
@@ -162,6 +167,26 @@ export class City {
     const view = { center: [to.lon, to.lat] as [number, number], zoom, pitch: 58, offset: [0, -40] as [number, number] };
     if (calm()) this.map.jumpTo(view);
     else this.map.flyTo({ ...view, duration: 1600, curve: 1.3 });
+  }
+
+  /**
+   * A trackpad sends a web page no rotate gesture at all, in any browser, so two fingers
+   * can only ever pan and pinch. Hold shift and the same two fingers turn the city
+   * sideways and lean the camera over, which is the gesture people reach for.
+   */
+  private turnable(box: HTMLElement) {
+    box.addEventListener("wheel", (e: WheelEvent) => {
+      if (!e.shiftKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.map.jumpTo({
+        bearing: this.map.getBearing() + e.deltaX * 0.35,
+        pitch: Math.max(0, Math.min(72, this.map.getPitch() - e.deltaY * 0.3)),
+      });
+    }, { passive: false, capture: true });
+    const compass = box.querySelector<HTMLElement>(".maplibregl-ctrl-compass");
+    compass?.setAttribute("aria-label", "Compass. Drag to turn and tilt the map, tap to face north");
+    compass?.setAttribute("title", "Drag to turn and tilt · tap for north");
   }
 
   home() {

@@ -1,6 +1,7 @@
 # Where we got to — 18 December, overnight
 
-Everything is on `ai-backend`. `main` is untouched. 320 tests pass.
+Everything is on `ai-backend`. `main` is untouched. 320 unit tests and 65 browser tests
+pass; 7 browser tests need network this machine does not have (see below).
 
 ## Do this first
 
@@ -59,10 +60,32 @@ finished*.
 **Later today.** Every planner people actually use has one action above all: move it, I
 still want to do this. This had "mark it done" and "let it go", nothing in between.
 
+**The app has an arrival.** Every other moment in here was animated — sheets rise,
+finishing something throws sparks and buzzes — but opening it was a static page appearing
+all at once. One sequence, once a session: the level badge settles, the lights fill in
+behind it, then whatever card is waiting rises underneath. Moving between tabs never
+replays it.
+
+**The World page, which I had never seen.** The tiles come from a host this machine can't
+reach, so the screen you use most had no layout tests and two faults sitting on it. A
+stand-in style let the map initialise so everything built on top of it could be checked.
+The compass I added was being squeezed into the bottom-right corner on a phone between
+the attribution, the cards and the dock — it's top-right now, with the other map
+controls. And on a laptop the mission cards crammed against the right edge with a quarter
+of the screen empty each side, because the padding centres a single card: right on a
+phone, wrong on a wide screen. Six new tests guard it without needing the network.
+
+**Half the readings stopped being question marks.** Weight, time with people and places
+you went all said "nothing on record" and each took a card, which for anyone who hasn't
+used the map is three quarters of the section. They're one quiet line now, and the
+readings with something behind them fit on a screen together.
+
 Smaller: `#/reading` and nine other words you might type now land where you mean. The
 World's controls stop running off the right edge. A phone is no longer told that Ollama
 isn't running on this Mac. The Talk screen's invitation sits in the middle instead of on
-the floor. On a laptop the readings are two-up instead of a stretched phone.
+the floor. On a laptop the readings are two-up instead of a stretched phone. "How far
+should I push you?" is its own setting rather than looking like part of notifications,
+and says what it changes: how far the map sends you.
 
 ## What I got wrong, so you know what to trust
 
@@ -75,7 +98,15 @@ reporting them as bugs.
 
 I also "fixed" room labels hiding behind the level badge, wrote a test, watched it pass,
 and it was still broken — `display` on the label outranks the `hidden` attribute, and the
-test happened to use an angle where nothing landed up there.
+test happened to use an angle where nothing landed up there. Then the fix itself was
+wrong: hiding a label that rises under the lights quietly removed a way into that screen,
+because at the angle the room opens at on a laptop, People sits exactly there. It slides
+down below the lights now instead of disappearing. An old test I hadn't read closely
+caught that one.
+
+And the compass needle "hanging 5px off the right edge" was my own detector measuring the
+bounding box of a 3D transform. The button is fully on screen, the page doesn't scroll
+sideways, the map clips. The detector now measures what a person can actually press.
 
 ## Not verified here
 
@@ -98,6 +129,9 @@ place data is missing. Run `npx playwright test` on your machine to find out.
    It's also the screen you use most.
 2. Motion. The pieces are there — GSAP, Lenis, view transitions — but no single
    orchestrated moment. One would do more than ten scattered effects.
-3. The signs in `becoming()` are five readings. Time with people and places you went are
-   both "nothing logged" for anyone who hasn't used the map. Worth asking whether they
-   earn their place before you have data.
+3. The landing headline is "Stop living on autopilot". It's decent, but it could be any
+   habit app — the actual idea, that an AI plays your life as a game and you're the
+   character being built toward a sentence you wrote, is far more distinctive and isn't
+   said anywhere a stranger would see it. Your call; it's your voice, not mine.
+4. The Room's labels are the one place left where a card can sit on top of them. Only
+   happens on Sundays, when the week letter is up.

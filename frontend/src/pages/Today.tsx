@@ -103,7 +103,7 @@ function Stats() {
 }
 
 function QuestLog({ plan }: { plan: Plan }) {
-  const { save } = useDay();
+  const { day, save } = useDay();
   const now = useClock();
   const { finish } = useQuests(plan);
   const [all, setAll] = useState(false);
@@ -120,6 +120,20 @@ function QuestLog({ plan }: { plan: Plan }) {
     if (!q.done) { burst(from); return finish(q); }
     void save({ ...plan, quests: plan.quests.map((x) => (x.id === q.id ? { ...x, done: false, doneAt: undefined } : x)) });
   };
+
+  // A plan can come back with nothing on it: he opened the app at three in the morning,
+  // or everything that was left is too long for the time there is. An empty list under
+  // "0 of 0 done" reads as broken. Say what is actually true instead.
+  if (plan.quests.length === 0) {
+    const tomorrow = day.nextPlan?.focus;
+    return (
+      <section>
+        <h2>Quests</h2>
+        <p>Nothing on today.</p>
+        {tomorrow && <p className="muted">Tomorrow: {tomorrow}</p>}
+      </section>
+    );
+  }
 
   return (
     <section>

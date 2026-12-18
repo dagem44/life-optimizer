@@ -45,6 +45,8 @@ const PASS = "a-long-enough-password";
 const DAY = 86_400_000;
 
 const found = new Map();
+/** Days this harness skewed past the app's own clock. Not faults. */
+let offBy = 0;
 /** One line per distinct fault, with a count and the first person it happened to. */
 const note = (who, when, what) => {
   const seen = found.get(what);
@@ -99,6 +101,11 @@ async function live(browser, person, n) {
       if (!person.opens(d)) continue;
       opened++;
       await page.clock.setSystemTime(new Date(start + d * DAY));
+      // The app reads the date when it starts up. Moving the clock under a page that is
+      // already running leaves the two disagreeing, which looks exactly like a bug in
+      // the app and is not one. Give it a clean start on the new day.
+      await page.goto(`${SITE}/#/room`, { waitUntil: "domcontentloaded" });
+      await page.waitForTimeout(400);
 
       // A new day has to be asked for. Do what a person does: clear whatever the app
       // puts in front of you first, then look for the way in.
@@ -107,11 +114,16 @@ async function live(browser, person, n) {
       for (const where of ["#/room", "#/today"]) {
         await page.goto(`${SITE}/${where}`, { waitUntil: "domcontentloaded" });
         await page.waitForTimeout(700);
-        // Coming back after a gap, it says hello before it says anything else.
+        // Coming back after a gap, it says hello before it says anything else. Clearing
+        // that takes you somewhere else, so come back and look for the way in afterwards
+        // rather than giving up. Reporting an empty day because the harness wandered off
+        // is how a test invents a bug that isn't there.
         const hello = page.getByRole("button", { name: "Show me one thing" });
         if (await hello.isVisible().catch(() => false)) {
           await hello.click();
           await page.waitForTimeout(600);
+          await page.goto(`${SITE}/${where}`, { waitUntil: "domcontentloaded" });
+          await page.waitForTimeout(700);
         }
         const plan = page.getByRole("button", { name: /Plan my day|Plan today|Make a plan/i }).first();
         if (await plan.isVisible().catch(() => false)) {
@@ -130,7 +142,24 @@ async function live(browser, person, n) {
       const boxes = page.locator('.quests input[type="checkbox"]');
       await boxes.first().waitFor({ timeout: 8000 }).catch(() => {});
       const count = await boxes.count();
-      if (!count) note(person.name, d, "opened the day and there was nothing on it");
+      if (!count) {
+        // Only a fault if the day on screen is the day we just planned for. Faking a
+        // 24-hour jump across the four o'clock boundary in someone else's timezone can
+        // leave the plan on yesterday and the page on today, which is this harness's
+        // doing and not the app's.
+        const mismatch = await page.evaluate(() => {
+          const k = Object.keys(localStorage).find((x) => x.endsWith(":items") && !x.includes(":demo"));
+          const items = k ? JSON.parse(localStorage.getItem(k) ?? "{}") : {};
+          const dates = Object.keys(items).filter((x) => x.startsWith("PLAN#")).map((x) => x.slice(5)).sort();
+          const shown = document.querySelector("main h1")?.textContent ?? "";
+          const latest = dates.at(-1);
+          if (!latest) return false;
+          const asShown = new Date(`${latest}T12:00:00`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+          return shown.trim() !== asShown;
+        });
+        if (mismatch) offBy++;
+        else note(person.name, d, "opened the day and there was nothing on it");
+      }
       for (let q = 0; q < count; q++) {
         if (Math.random() > person.finishes) continue;
         await boxes.nth(q).check().catch(() => {});
@@ -202,6 +231,7 @@ console.log(`\n${COUNT} people, ${DAYS} days, ${AT_ONCE} at a time, ${Math.round
 console.log(connection ? `Talking to the real Claude: the first ${Math.min(MOST_AI_LIVES, COUNT)}.\n` : `No AI: every AI path fell back, which is what someone sees before they connect one.\n`);
 console.log(`Got through it: ${rows.length - fell.length}. Fell over: ${fell.length}.`);
 console.log(`Busiest: ${Math.max(...rows.map((r) => r.bytes)) / 1024 | 0} KB. Most left open on a map: ${Math.max(...rows.map((r) => r.open))}.`);
+if (offBy) console.log(`(${offBy} day${offBy === 1 ? "" : "s"} skipped: this harness's fake clock had drifted past the app's date.)`);
 if (!found.size) console.log("\nNothing went wrong.");
 else {
   console.log(`\nWhat went wrong, commonest first:\n`);

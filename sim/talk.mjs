@@ -1,0 +1,21 @@
+import { chromium } from "@playwright/test";
+const b = await chromium.launch({ channel: "chrome" });
+import { devices } from "@playwright/test";
+const page = await (await b.newContext({ ...devices["iPhone 13"] })).newPage();
+await page.goto("http://localhost:5173", { waitUntil: "networkidle" });
+await page.getByRole("button", { name: "Create account" }).click();
+await page.getByLabel("Name", { exact: true }).fill("Talker");
+await page.getByLabel("Email").fill(`talk${Date.now()}@example.com`);
+await page.getByLabel("Password", { exact: true }).fill("a-long-enough-password");
+await page.getByLabel("Confirm password").fill("a-long-enough-password");
+await page.getByRole("button", { name: "Create account" }).click();
+await page.waitForTimeout(2200);
+const nx = page.getByRole("button", { name: "Not yet" });
+if (await nx.isVisible().catch(() => false)) await nx.click();
+// The orb in the middle of the dock is the way in.
+const orb = page.locator(".dock .orb, .dock button").first();
+await orb.click().catch(() => {});
+await page.waitForTimeout(1600);
+await page.screenshot({ path: "sim/shots/talk.png", fullPage: false });
+console.log("buttons:", JSON.stringify((await page.locator("button").allInnerTexts()).map(t => t.split("\n")[0]).slice(0, 12)));
+await b.close();

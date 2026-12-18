@@ -16,7 +16,7 @@ type Message = TalkRecord["messages"][number];
 interface Found { after: number; topics: { name: string; remove: () => void }[]; missions: Mission[]; people: string[] }
 
 const TIER = "brain";
-const tiers = [["local", "On this Mac"], ["cloud", "Cloud"]] as const;
+const tiers = [["local", "This computer"], ["cloud", "Cloud"]] as const;
 
 const isEvening = () => { const h = new Date().getHours(); return h >= 18 || h < 4; };
 
@@ -189,8 +189,8 @@ export function Talk({ request, onClose }: { request: TalkRequest | null; onClos
           choice === "cloud"
             ? (status.claude ? "Claude, through your own server. It can change things, not just talk about them."
               : status.cloudReady ? "Your messages go to the cloud service you set up."
-              : "Needs a key in frontend/.env.local. Running on this Mac until then.")
-            : "A small model on your own machine. Free and private, and it stays on this Mac. No tools and no memory of its own."
+              : "Needs a key in frontend/.env.local. Running on this computer until then.")
+            : "A small model on your own machine. Free and private, and it stays on this computer. No tools and no memory of its own."
         }</p>}
       </div>
 
@@ -286,11 +286,16 @@ function ConnectClaude({ onDone }: { onDone: () => void }) {
 function Connect({ status, onDone }: { status: AiStatus | null; onDone: () => void }) {
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
-  const onPhone = /iPhone|iPad|Android/.test(navigator.userAgent);
-  if (status) {
-    return <p className="tier-note">{status.running ? "Ollama is running, but the model isn't installed." : "Ollama isn't running on this Mac."} <button className="link" onClick={onDone}>Try again</button></p>;
-  }
+  // Sniffing the user agent alone misses plenty of phones, so a device whose main input
+  // is a finger counts too: nothing that takes a trackpad reports a coarse pointer.
+  const onPhone = /iPhone|iPad|Android/.test(navigator.userAgent) || matchMedia("(pointer: coarse)").matches;
+  // A phone cannot run a local model at all, so whether Ollama is up is not news there.
+  // This check used to come after the message, so a phone was told that Ollama wasn't
+  // running on this Mac, which is two kinds of wrong at once.
   if (onPhone) return null;
+  if (status) {
+    return <p className="tier-note">{status.running ? "Ollama is running, but the model isn't installed." : "Ollama isn't running on this computer."} <button className="link" onClick={onDone}>Try again</button></p>;
+  }
   return (
     <details className="connect">
       <summary>Connect the AI on this computer</summary>

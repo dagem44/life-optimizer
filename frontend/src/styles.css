@@ -262,6 +262,8 @@ dialog::backdrop { background: rgb(6 14 22 / 0.6); }
 
 /* The year, looked at honestly. */
 .proof .verdict { font-size: 1.0625rem; line-height: 1.5; text-wrap: pretty; margin: 0.25rem 0 0.875rem; }
+/* The question and the day count crowd each other on a narrow screen, so let them stack. */
+@media (width < 26rem) { .proof > .row.between { display: grid; gap: 0.125rem; } .proof > .row.between .muted { grid-row: 1; } }
 .signs { list-style: none; display: grid; gap: 0.5rem; padding: 0; margin: 0; }
 .signs li { display: flex; gap: 0.75rem; align-items: baseline; padding: 0.625rem 0.75rem; border-radius: 0.75rem; background: rgb(255 255 255 / 0.04); }
 .sign-mark { flex: none; width: 1.25rem; text-align: center; font-weight: 700; font-size: 1.0625rem; color: var(--muted); }

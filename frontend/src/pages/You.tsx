@@ -7,7 +7,10 @@ import { allSections, hoursSince, matters, orbit, slug, strength } from "../../.
 import { Sheet } from "../components/Sheet.tsx";
 import { hasTemporaryPassword } from "../data/accounts.ts";
 import { useDay } from "../data/DayContext.tsx";
-import { shortDate } from "../lib/dates.ts";
+import { monthYear, shortDate, through } from "../lib/dates.ts";
+import { addDays } from "../../../shared/logic.ts";
+import { becoming } from "../../../shared/becoming.ts";
+import { Proof } from "../components/Proof.tsx";
 import { useShell } from "../shell.tsx";
 
 export function You() {
@@ -30,6 +33,8 @@ export function You() {
     <>
       <header className="page-head"><h1>{day.profile?.name || "You"}</h1></header>
       {account && hasTemporaryPassword(account.id) && <p className="notice unread">This account still has its temporary password. <a href="#/settings">Choose your own</a></p>}
+
+      <Becoming />
 
       <Read />
 
@@ -87,6 +92,50 @@ export function You() {
       </section>
       {person && <PersonSheet person={person} onClose={() => setOpen(null)} />}
     </>
+  );
+}
+
+/**
+ * The whole app is pointed at one sentence: the kind of person he said he wanted to be a
+ * year from now. It was sitting behind a link on another page, which left this one
+ * reading as a stats profile rather than as the thing the app is actually for. It opens
+ * the page now, with the span of the year beneath it, and the AI's own read of him
+ * directly below, so the claim and the evidence for it sit together.
+ */
+function Becoming() {
+  const { day } = useDay();
+  const { openTalk } = useShell();
+  const profile = day.profile;
+  const said = becoming(day)?.statement ?? "";
+
+  if (!profile || !said) {
+    return (
+      <section className="becoming blank">
+        <h2>Who you{"'"}re becoming</h2>
+        <p>This is the sentence the rest of the app answers to, and it{"'"}s empty. Tell me the kind of person you want to be a year from now, in your own words.</p>
+        <button className="primary" onClick={() => openTalk({ draft: "In a year I want to be someone who " })}>Write it</button>
+      </section>
+    );
+  }
+
+  // identityDate is the date he's aiming at, so the year he gave himself runs back from it.
+  const to = profile.identityDate;
+  const from = to ? addDays(to, -365) : day.date;
+  return (
+    <section className="becoming">
+      <h2 className="sr-only">Who you{"'"}re becoming</h2>
+      <p className="statement">{said}</p>
+      {to && (
+        <div className="horizon">
+          <span>{monthYear(from)}</span>
+          <div className="span" role="img" aria-label={`Today sits between ${monthYear(from)} and ${monthYear(to)}`}>
+            <i style={{ left: `${through(from, to, day.date) * 100}%` }} />
+          </div>
+          <span>{monthYear(to)}</span>
+        </div>
+      )}
+      <Proof />
+    </section>
   );
 }
 

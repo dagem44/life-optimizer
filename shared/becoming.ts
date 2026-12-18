@@ -50,6 +50,17 @@ export function becoming(day: DayState): Becoming | null {
 
   const signs: Sign[] = [];
 
+  // Quests are the unit of the day and the thing he actually does, so this is the sign
+  // with the most behind it. It was missing entirely, which meant a month of finished
+  // days could sit in the record while this page said nothing had moved.
+  const quests = (days: number, back = 0) => day.plans
+    .flatMap((p) => p.quests)
+    .filter((q) => q.done && q.doneAt
+      && q.doneAt.slice(0, 10) > addDays(day.date, -days - back)
+      && q.doneAt.slice(0, 10) <= addDays(day.date, -back)).length;
+  const questsNow = quests(14);
+  signs.push({ label: "Quests finished", value: `${questsNow}`, ...shift(questsNow, quests(14, 14), "quest") });
+
   // Goals are the only thing he writes down as a promise to himself.
   const done = day.goals.filter((g) => g.done && !g.demo).length;
   const all = day.goals.filter((g) => !g.demo).length;

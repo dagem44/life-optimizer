@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { becoming, type Way } from "../../../shared/becoming.ts";
+import { Proof } from "../components/Proof.tsx";
 import { addDays, daysBetween } from "../../../shared/logic.ts";
 import { type Area, type Goal, type Profile } from "../../../shared/schema.ts";
 import { Icon } from "../components/Icon.tsx";
@@ -115,45 +115,6 @@ function Identity({ profile }: { profile: Profile }) {
       </div>
       <blockquote>{profile.identity}</blockquote>
       {profile.values.length > 0 && <p>Values: {profile.values.join(", ")}</p>}
-    </section>
-  );
-}
-
-const ways: Record<Way, { mark: string; word: string }> = {
-  toward: { mark: "↑", word: "moving toward it" },
-  away: { mark: "↓", word: "moving away from it" },
-  flat: { mark: "–", word: "holding level" },
-  unknown: { mark: "?", word: "nothing on record" },
-};
-
-/** The only place the whole year is looked at. Evidence, not encouragement. */
-function Proof() {
-  const { day } = useDay();
-  const read = becoming(day);
-  if (!read) return null;
-  return (
-    <section className="proof">
-      <div className="row between baseline">
-        <h2>Are you becoming that person?</h2>
-        <p className="muted">{read.daysIn === 0 ? "Day one" : `Day ${read.daysIn}`}{read.daysLeft > 0 ? `, ${read.daysLeft} left` : ""}</p>
-      </div>
-      <p className="verdict">{read.verdict}</p>
-      {read.known === 0 ? null : (
-      <ul className="signs">
-        {read.signs.map((s) => (
-          <li key={s.label} className={s.way}>
-            <span className="sign-mark" aria-hidden="true">{ways[s.way].mark}</span>
-            <span className="sign-text">
-              <strong>{s.label}</strong>
-              <span className="sign-value">{s.value}</span>
-              <small>{s.note}</small>
-            </span>
-            <span className="sr-only">{ways[s.way].word}</span>
-          </li>
-        ))}
-      </ul>
-      )}
-      {read.known > 0 && <p className="muted small">Measured over the last fortnight against the one before it. A gap costs you nothing here.</p>}
     </section>
   );
 }

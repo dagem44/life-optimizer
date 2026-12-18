@@ -44,14 +44,14 @@ function Nudges() {
   const change = async (next: Hours) => {
     setHours(next);
     if (!account || !state?.can || !state.on) return;
-    await startNudges(account.id, next).catch((e: Error) => setProblem(e.message));
+    await startNudges(next).catch((e: Error) => setProblem(e.message));
   };
   const turn = async (on: boolean) => {
     if (!account) return;
     setWorking(true); setProblem("");
     try {
-      if (on) await startNudges(account.id, hours);
-      else await stopNudges(account.id);
+      if (on) await startNudges(hours);
+      else await stopNudges();
       look();
     } catch (e) { setProblem(e instanceof Error ? e.message : "That didn't work."); }
     setWorking(false);

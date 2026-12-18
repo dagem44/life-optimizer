@@ -42,6 +42,7 @@ describe("talking through his own server", () => {
       const body = o.body ? JSON.parse(o.body) : null;
       calls.push({ url, auth: o.headers?.authorization ?? "", body });
       if (url.endsWith("/check")) return Response.json({ ok: true, model: "m" });
+      if (url.endsWith("/enrol")) return Response.json({ ticket: "a-ticket" });
       if (body.format) return Response.json({ content: [{ type: "thinking", thinking: "" }, { type: "text", text: JSON.stringify({ facts: [{ kind: "preference", subject: "user", predicate: "hates", object: "mornings", confidence: 0.9, source: "I hate mornings" }], edits: [], noticed: [], people: [] }) }] });
       const lines = [{ type: "message_start", message: { content: [] } }, { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "secret thought" } }, { type: "content_block_delta", delta: { type: "text_delta", text: "Two things: " } }, { type: "content_block_delta", delta: { type: "text_delta", text: "sleep, then apply." } }];
       return new Response(lines.map((l) => `event: ${l.type}\ndata: ${JSON.stringify(l)}\n\n`).join(""));
@@ -62,7 +63,10 @@ describe("talking through his own server", () => {
     const chats = calls.filter((c) => c.url.endsWith("/chat"));
     expect(chats.filter((c) => !JSON.stringify(c.body).includes("needs_facts"))).toHaveLength(2);
     expect(chats.find((c) => !c.body!.format)!.body!.messages[0]!.content).toContain("Land a job");
-    expect(chats[0]!.auth).toBe("Bearer a-long-enough-passcode");
+    // The passcode collects a ticket and is then done. Talking carries the ticket, so a
+    // leaked chat request exposes one account rather than the whole server.
+    expect(chats[0]!.auth).toBe("Bearer a-ticket");
+    expect(chats.every((c) => !c.auth.includes("a-long-enough-passcode")), "the passcode must not ride along on chats").toBe(true);
     expect(JSON.stringify(grown.items)).toContain("mornings");
   });
   it("won't send a passcode over an open connection", async () => {

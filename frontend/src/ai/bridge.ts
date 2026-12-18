@@ -1,6 +1,6 @@
 // The browser's side of frontend/server/ai.ts.
 import type { ModelMessage, Source, ToolBlock, ToolCall, TurnMessage } from "../../../shared/mind.ts";
-import { forgetMine, readMine, writeMine } from "../data/mine.ts";
+import { forgetMine, readMine, whoAmI, writeMine } from "../data/mine.ts";
 
 const headers = { "content-type": "application/json", "x-life-optimizer": "1" };
 
@@ -55,15 +55,49 @@ const directStatus = (model: string): AiStatus => ({ ready: true, cloudReady: fa
 export const SERVER_URL: string = import.meta.env.VITE_AI_URL ?? "";
 /** His own server and passcode. The one key here that must never cross accounts. */
 const SERVER = "claude";
-interface Server { url: string; passcode: string }
+/**
+ * The ticket is what every real request carries. The passcode only asks whether the
+ * server is alive and collects the ticket, so a stolen ticket is one account rather
+ * than the whole server.
+ */
+interface Server { url: string; passcode: string; ticket?: string }
 const server = (): Server | null => {
   try { return JSON.parse(readMine(SERVER, "life-optimizer:claude") ?? "null"); } catch { return null; }
 };
-const askServer = (s: Server, path: string, init: RequestInit = {}) =>
+/** Only /check and /enrol take the passcode. */
+const askWithPasscode = (s: Server, path: string, init: RequestInit = {}) =>
   fetch(`${s.url}/${path}`, { ...init, headers: { "content-type": "application/json", authorization: `Bearer ${s.passcode}` } });
 
+/**
+ * The ticket for whoever is signed in, collected the first time it's needed. An older
+ * connection that predates tickets has none saved, so it quietly collects one rather
+ * than making him type the passcode again.
+ */
+async function ticketFor(s: Server): Promise<string> {
+  if (s.ticket) return s.ticket;
+  const res = await askWithPasscode(s, "enrol", {
+    method: "POST", body: JSON.stringify({ who: whoAmI() }), signal: AbortSignal.timeout(10_000),
+  });
+  const data = (await res.json().catch(() => ({}))) as { ticket?: string; message?: string };
+  if (!res.ok || !data.ticket) throw new Error(data.message ?? "The server wouldn't give this account a ticket");
+  writeMine(SERVER, JSON.stringify({ ...s, ticket: data.ticket }));
+  return data.ticket;
+}
+
+async function askServer(s: Server, path: string, init: RequestInit = {}): Promise<Response> {
+  const ticket = await ticketFor(s);
+  const go = (t: string) => fetch(`${s.url}/${path}`, { ...init, headers: { "content-type": "application/json", authorization: `Bearer ${t}` } });
+  const res = await go(ticket);
+  // A ticket stops working when he rotates the passcode on the server. Collect a fresh
+  // one once rather than telling him to reconnect.
+  if (res.status !== 401 && res.status !== 403) return res;
+  writeMine(SERVER, JSON.stringify({ ...s, ticket: undefined }));
+  const again = await ticketFor({ ...s, ticket: undefined }).catch(() => null);
+  return again ? go(again) : res;
+}
+
 async function checkServer(s: Server): Promise<{ model: string }> {
-  const res = await askServer(s, "check", { signal: AbortSignal.timeout(8000) }).catch(() => { throw new Error("That server didn't answer. Check the address"); });
+  const res = await askWithPasscode(s, "check", { signal: AbortSignal.timeout(8000) }).catch(() => { throw new Error("That server didn't answer. Check the address"); });
   const data = (await res.json().catch(() => ({}))) as { ok?: boolean; model?: string; message?: string };
   if (!res.ok || !data.ok) throw new Error(data.message ?? "That address isn't a Life Optimizer server");
   return { model: data.model ?? "Claude" };
@@ -82,17 +116,15 @@ export const disconnectClaude = () => forgetMine(SERVER);
 export const serverReady = (): boolean => server() !== null;
 
 /**
- * Asks his own server for something other than a conversation, saying which account.
+ * Asks his own server for something other than a conversation. Which account it is comes
+ * from the ticket now, not from a header the caller fills in, so there is no longer a
+ * caller that can name someone else's account.
  * Throws with words worth showing him, because sync failures are worth knowing about.
  */
-export async function serverCall(path: string, init: RequestInit, who: string, wait: number): Promise<Response> {
+export async function serverCall(path: string, init: RequestInit, wait: number): Promise<Response> {
   const s = server();
   if (!s) throw new Error("No server is connected");
-  const res = await fetch(`${s.url}/${path}`, {
-    ...init,
-    headers: { "content-type": "application/json", authorization: `Bearer ${s.passcode}`, "x-life": who },
-    signal: AbortSignal.timeout(wait),
-  });
+  const res = await askServer(s, path, { ...init, signal: AbortSignal.timeout(wait) });
   if (!res.ok) {
     const said = (await res.json().catch(() => ({}))) as { message?: string };
     throw new Error(said.message ?? `The server said no (${res.status})`);

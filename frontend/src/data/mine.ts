@@ -10,13 +10,14 @@
 // anything about a person.
 import { getSession } from "./accounts.ts";
 
-const who = (): string => {
+/** The signed-in account, or "guest". The server needs this to issue a ticket. */
+export const whoAmI = (): string => {
   const session = getSession();
   return session && session !== "guest" ? session.id : "guest";
 };
 
 /** A key that belongs to whoever is signed in. */
-export const mineKey = (name: string): string => `life-optimizer:${who()}:${name}`;
+export const mineKey = (name: string): string => `life-optimizer:${whoAmI()}:${name}`;
 
 /**
  * Reads a key that used to be shared across everyone on this browser, and moves it to

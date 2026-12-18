@@ -23,6 +23,7 @@ describe("letting the app reach out", () => {
     vi.stubGlobal("fetch", async (url: string, o: { body?: string } = {}) => {
       const path = String(url).slice(HOST.length + 1);
       asked.push({ path, body: o.body ? JSON.parse(o.body) : null });
+      if (path === "enrol") return new Response(JSON.stringify({ ticket: "a-ticket" }), { status: 200, headers: { "content-type": "application/json" } });
       const data = path.startsWith("check") ? { ok: true, model: "claude-haiku-5-5", push: pushKey } : { ok: true };
       return new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } });
     });
@@ -59,7 +60,7 @@ describe("letting the app reach out", () => {
   });
 
   it("tells his account the endpoint, the hours and which timezone he's in", async () => {
-    await startNudges("riley", { morning: 7, evening: 21 });
+    await startNudges({ morning: 7, evening: 21 });
     const listen = asked.find((a) => a.path === "listen")!;
     expect(listen.body).toMatchObject({ endpoint: "https://push.example/me", morning: 7, evening: 21, keys: { p256dh: "p", auth: "a" } });
     expect(typeof listen.body!.zone).toBe("string");
@@ -67,19 +68,19 @@ describe("letting the app reach out", () => {
   });
 
   it("subscribes with the key the server gave it, not one of its own", async () => {
-    await startNudges("riley", { morning: 7, evening: 21 });
+    await startNudges({ morning: 7, evening: 21 });
     expect(new Uint8Array(subscribed!.applicationServerKey as ArrayBuffer).length).toBe(65);
   });
 
   it("remembers the hours he chose", async () => {
-    await startNudges("riley", { morning: 6, evening: null });
+    await startNudges({ morning: 6, evening: null });
     expect(await standing()).toMatchObject({ can: true, on: true, hours: { morning: 6, evening: null } });
   });
 
   it("unsubscribes here and tells the server to stop pushing", async () => {
-    await startNudges("riley", { morning: 7, evening: 21 });
+    await startNudges({ morning: 7, evening: 21 });
     asked.length = 0;
-    await stopNudges("riley");
+    await stopNudges();
     expect(unsubscribed).toBe(true);
     expect(asked.find((a) => a.path === "listen")?.body).toMatchObject({ stop: true });
   });

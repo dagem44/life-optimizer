@@ -41,7 +41,7 @@ export const syncState: SyncState = { at: 0, busy: false };
 
 async function pull(accountId: string): Promise<number> {
   const since = readMark(accountId);
-  const res = await serverCall(`items?since=${since}`, { method: "GET" }, accountId, WAIT);
+  const res = await serverCall(`items?since=${since}`, { method: "GET" }, WAIT);
   const data = (await res.json()) as Pulled;
   if (Array.isArray(data.items) && data.items.length) applyFromServer(accountId, data.items);
   if (data.at) writeMark(accountId, data.at);
@@ -56,7 +56,7 @@ async function push(accountId: string, items: Item[]): Promise<void> {
     .map((item) => ({ key: itemKey(item), item }))
     .filter((e) => !skip.has(e.key));
   if (!sending.length) return;
-  const res = await serverCall("items", { method: "POST", body: JSON.stringify({ items: sending, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) }, accountId, WAIT);
+  const res = await serverCall("items", { method: "POST", body: JSON.stringify({ items: sending, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }) }, WAIT);
   const data = (await res.json()) as Pushed;
   if (data.refused?.length) {
     for (const key of data.refused) skip.add(key);
@@ -120,7 +120,7 @@ export function synced(store: Store, accountId: string): Store {
     },
     async remove(key) {
       await store.remove(key);
-      if (serverReady()) void tryTo("remove that everywhere", () => serverCall("forget", { method: "POST", body: JSON.stringify({ keys: [key] }) }, accountId, WAIT));
+      if (serverReady()) void tryTo("remove that everywhere", () => serverCall("forget", { method: "POST", body: JSON.stringify({ keys: [key] }) }, WAIT));
     },
     async startDebrief(date, answers) {
       await store.startDebrief(date, answers);

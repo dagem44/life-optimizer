@@ -20,6 +20,9 @@ function makeServer() {
     if (down) throw new Error("network");
     const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json" } });
     if (path.startsWith("/check")) return json({ ok: true, model: "claude-haiku-5-5" });
+    // Every real request now carries a ticket for one account, collected once from the
+    // passcode. The ticket names the account, so no caller can ask for someone else's.
+    if (path === "/enrol") return json({ ticket: `ticket-for-${JSON.parse(o.body!).who}` });
     if (path.startsWith("/items?")) {
       const since = Number(new URL(url).searchParams.get("since")) || 0;
       const items = [...held.values()].filter((k) => k.at > since).map((k) => k.item);

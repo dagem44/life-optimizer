@@ -10,6 +10,7 @@ import type { Item, Memory, Mission, Section, World } from "../../shared/schema.
 import { TOOLS } from "../../shared/tools.ts";
 import { gather, stale, type Gathered } from "./events.ts";
 import { tell, type Listener } from "./push.ts";
+import { holder, issue } from "./tickets.ts";
 export { Life };
 
 export interface Env {
@@ -131,9 +132,25 @@ export default {
       return json(500, { message: `The server isn't finished. It needs ANTHROPIC_API_KEY, and a PASSCODE of at least ${MIN_PASSCODE} characters` });
     }
     const given = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
-    if (!(await samePasscode(given, env.PASSCODE))) return json(401, { message: "That passcode isn't right" });
-
     const path = new URL(request.url).pathname;
+
+    // Two ways in. The passcode says "I am allowed to use this server at all" and can do
+    // nothing but ask if it is alive and collect a ticket. A ticket says "I am this one
+    // account", and everything that touches someone's life needs one. A header saying
+    // which account to open is no longer trusted, because anyone could write one.
+    const bearer = await holder(given, env.PASSCODE);
+    const byPasscode = bearer ? false : await samePasscode(given, env.PASSCODE);
+    if (!bearer && !byPasscode) return json(401, { message: "That passcode isn't right" });
+
+    if (path === "/enrol" && request.method === "POST") {
+      if (!byPasscode) return json(403, { message: "A ticket can't ask for another ticket" });
+      let asked: unknown = null;
+      try { asked = (JSON.parse(await request.text()) as { who?: unknown }).who; } catch { /* not JSON */ }
+      const name = soundKey(asked);
+      if (!name) return json(400, { message: "That request didn't say which account it's for" });
+      return json(200, { ticket: await issue(name, env.PASSCODE) });
+    }
+
     if (path === "/check" && request.method === "GET") {
       return json(200, { ok: true, model: env.CHAT_MODEL, deepModel: env.DEEP_MODEL, keeps: true, push: pushReady(env) ? env.VAPID_PUBLIC : null });
     }
@@ -144,10 +161,10 @@ export default {
       return json(200, { events: had.events, at: had.at });
     }
 
-    // The account's own store. Which life is named by the app, in a header.
+    // The account's own store. The ticket says whose it is; nothing else gets a say.
     if (path === "/items" || path === "/forget" || path === "/listen") {
-      const who = soundKey(request.headers.get("x-life"));
-      if (!who) return json(400, { message: "That request didn't say which account it belongs to" });
+      const who = bearer;
+      if (!who) return json(403, { message: "This needs an account ticket. Reconnect to the server to get one." });
       const life = env.LIFE.get(env.LIFE.idFromName(who));
       // A device that wants telling puts its account on the roster, which is the only
       // way the nightly job knows the account exists.
@@ -166,6 +183,8 @@ export default {
     }
 
     if (path !== "/chat" || request.method !== "POST") return json(404, { message: "No such route" });
+    // Talking to Claude spends his money, so it is account work too.
+    if (!bearer) return json(403, { message: "This needs an account ticket. Reconnect to the server to get one." });
 
     const raw = await request.text();
     let ask: Ask | null = null;

@@ -48,6 +48,8 @@ describe("acting, seeing what happened, and carrying on", () => {
     vi.stubGlobal("fetch", async (url: string, o: { body?: string } = {}) => {
       const path = String(url).slice(HOST.length + 1);
       if (path.startsWith("check")) return new Response(JSON.stringify({ ok: true, model: "claude-haiku-5-5" }), { headers: { "content-type": "application/json" } });
+      // The ticket for this account, collected once before anything real is asked.
+      if (path === "enrol") return new Response(JSON.stringify({ ticket: "a-ticket" }), { headers: { "content-type": "application/json" } });
       sent.push(JSON.parse(o.body!));
       return new Response(answers.shift() ?? sse(says("...")), { headers: { "content-type": "text/event-stream" } });
     });

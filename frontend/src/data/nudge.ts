@@ -44,7 +44,7 @@ const bytes = (base64url: string): Uint8Array => {
 async function serverKey(): Promise<string | null> {
   if (!serverReady()) return null;
   try {
-    const res = await serverCall("check", { method: "GET" }, deviceName(), 8000);
+    const res = await serverCall("check", { method: "GET" }, 8000);
     return ((await res.json()) as { push?: string | null }).push ?? null;
   } catch { return null; }
 }
@@ -70,7 +70,8 @@ export async function standing(): Promise<Standing> {
 }
 
 /** Asks, subscribes, and tells his account which hours. Throws with words worth showing. */
-export async function startNudges(accountId: string, hours: Hours): Promise<void> {
+// Which account this is for rides in the ticket now, so it is no longer passed in.
+export async function startNudges(hours: Hours): Promise<void> {
   const key = await serverKey();
   if (!key) throw new Error("Connect Claude first, in Talk. The notifications come from the same server.");
 
@@ -92,14 +93,14 @@ export async function startNudges(accountId: string, hours: Hours): Promise<void
       zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       morning: hours.morning, evening: hours.evening,
     }),
-  }, accountId, 8000);
+  }, 8000);
   writeMine(HOURS, JSON.stringify(hours));
 }
 
-export async function stopNudges(accountId: string): Promise<void> {
+export async function stopNudges(): Promise<void> {
   const registration = await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL);
   const already = await registration?.pushManager.getSubscription();
   await already?.unsubscribe();
   // Told last: if this fails, the server would otherwise keep pushing at a dead endpoint.
-  if (serverReady()) await serverCall("listen", { method: "POST", body: JSON.stringify({ id: deviceName(), stop: true }) }, accountId, 8000).catch(() => {});
+  if (serverReady()) await serverCall("listen", { method: "POST", body: JSON.stringify({ id: deviceName(), stop: true }) }, 8000).catch(() => {});
 }

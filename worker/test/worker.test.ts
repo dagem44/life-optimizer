@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { holder, issue } from "../src/tickets.ts";
 import worker, { cleanSchema, nights, readAsk, rounds, toClaude, Usage, weeks, type Env } from "../src/index.ts";
 import { Life } from "../src/life.ts";
 
@@ -33,8 +34,11 @@ const makeEnv = (more: Partial<Env> = {}): Env => {
     ...more,
   };
 };
+// Every real request carries a ticket for one account now. The passcode only asks
+// whether the server is alive and hands tickets out.
+const TICKET = await issue("riley", PASS);
 const ask = (body: unknown, headers: Record<string, string> = {}) =>
-  new Request("https://w.dev/chat", { method: "POST", headers: { origin: SITE, authorization: `Bearer ${PASS}`, ...headers }, body: JSON.stringify(body) });
+  new Request("https://w.dev/chat", { method: "POST", headers: { origin: SITE, authorization: `Bearer ${TICKET}`, ...headers }, body: JSON.stringify(body) });
 const hello = { messages: [{ role: "system", content: "Be kind" }, { role: "user", content: "hi" }] };
 
 let sent: { headers: Record<string, string>; body: Record<string, unknown> }[] = [];
@@ -113,9 +117,9 @@ describe("what Claude gets", () => {
 
 describe("one account, every device", () => {
   const env = makeEnv();
-  const call = (method: string, path: string, body?: unknown, who = "riley") =>
+  const call = async (method: string, path: string, body?: unknown, who = "riley") =>
     worker.fetch(new Request(`https://w.dev${path}`, {
-      method, headers: { origin: SITE, authorization: `Bearer ${PASS}`, "x-life": who },
+      method, headers: { origin: SITE, authorization: `Bearer ${await issue(who, PASS)}` },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }), env);
   const save = (items: { key: string; item: unknown }[], who?: string) => call("POST", "/items", { items }, who);
@@ -161,13 +165,39 @@ describe("one account, every device", () => {
     expect(items.some((i) => i.title === "Apply")).toBe(false);
   });
 
-  it("turns away a request that doesn't say whose life it is", async () => {
+  it("won't open an account for the passcode alone", async () => {
+    // This is the whole point of tickets: the passcode used to be enough, and the account
+    // was whatever the caller wrote in a header.
     const res = await worker.fetch(new Request("https://w.dev/items?since=0", { headers: { origin: SITE, authorization: `Bearer ${PASS}` } }), env);
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(403);
+  });
+
+  it("ignores a header claiming to be someone else", async () => {
+    await save([{ key: "GOAL#a", item: { kind: "goal", title: "Riley's own" } }], "riley");
+    const res = await worker.fetch(new Request("https://w.dev/items?since=0", {
+      headers: { origin: SITE, authorization: `Bearer ${await issue("sam", PASS)}`, "x-life": "riley" },
+    }), env);
+    const { items } = (await res.json()) as { items: { title?: string }[] };
+    expect(items.some((i) => i.title === "Riley's own"), "Sam's ticket must not open Riley's life").toBe(false);
+  });
+
+  it("hands out a ticket for the passcode, and refuses to hand one to a ticket", async () => {
+    const got = await worker.fetch(new Request("https://w.dev/enrol", {
+      method: "POST", headers: { origin: SITE, authorization: `Bearer ${PASS}` }, body: JSON.stringify({ who: "newcomer" }),
+    }), env);
+    expect(got.status).toBe(200);
+    const { ticket } = (await got.json()) as { ticket: string };
+    expect(await holder(ticket, PASS)).toBe("newcomer");
+    expect(await holder(ticket, "a-different-passcode-entirely")).toBe(null);
+
+    const again = await worker.fetch(new Request("https://w.dev/enrol", {
+      method: "POST", headers: { origin: SITE, authorization: `Bearer ${ticket}` }, body: JSON.stringify({ who: "someone-else" }),
+    }), env);
+    expect(again.status).toBe(403);
   });
 
   it("still wants the passcode", async () => {
-    const res = await worker.fetch(new Request("https://w.dev/items?since=0", { headers: { origin: SITE, authorization: "Bearer no", "x-life": "riley" } }), env);
+    const res = await worker.fetch(new Request("https://w.dev/items?since=0", { headers: { origin: SITE, authorization: "Bearer no" } }), env);
     expect(res.status).toBe(401);
   });
 });
@@ -197,8 +227,8 @@ describe("the hourly rounds", () => {
     const pushes: string[] = [];
     const real = globalThis.fetch;
     globalThis.fetch = (async (u: string) => { pushes.push(String(u)); return answer(); }) as typeof fetch;
-    const send = (path: string, body: unknown) =>
-      worker.fetch(new Request(`https://w.dev${path}`, { method: "POST", headers: { origin: SITE, authorization: `Bearer ${PASS}`, "x-life": "riley" }, body: JSON.stringify(body) }), env);
+    const send = async (path: string, body: unknown) =>
+      worker.fetch(new Request(`https://w.dev${path}`, { method: "POST", headers: { origin: SITE, authorization: `Bearer ${await issue("riley", PASS)}` }, body: JSON.stringify(body) }), env);
     await send("/items", { items: [{ key: "PLAN#2026-12-17", item: plan }] });
     await send("/listen", { ...device, keys });
     return { env, pushes, restore: () => { globalThis.fetch = real; } };
@@ -286,8 +316,8 @@ describe("the night", () => {
       calls.push(String(u));
       return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(answer) }] }), { headers: { "content-type": "application/json" } });
     }) as typeof fetch;
-    const send = (body: unknown) =>
-      worker.fetch(new Request("https://w.dev/items", { method: "POST", headers: { origin: SITE, authorization: `Bearer ${PASS}`, "x-life": "riley" }, body: JSON.stringify(body) }), env);
+    const send = async (body: unknown) =>
+      worker.fetch(new Request("https://w.dev/items", { method: "POST", headers: { origin: SITE, authorization: `Bearer ${await issue("riley", PASS)}` }, body: JSON.stringify(body) }), env);
     await send({
       zone: "America/New_York",
       items: [
@@ -299,7 +329,7 @@ describe("the night", () => {
     return { env, calls, restore: () => { globalThis.fetch = real; } };
   };
   const held = async (env: Env) => {
-    const res = await worker.fetch(new Request("https://w.dev/items?since=0", { headers: { origin: SITE, authorization: `Bearer ${PASS}`, "x-life": "riley" } }), env);
+    const res = await worker.fetch(new Request("https://w.dev/items?since=0", { headers: { origin: SITE, authorization: `Bearer ${await issue("riley", PASS)}` } }), env);
     return (await res.json()) as { items: { kind: string; id?: string; state?: string; title?: string }[] };
   };
 
@@ -355,7 +385,7 @@ describe("Sunday evening", () => {
       return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify(answer) }] }), { headers: { "content-type": "application/json" } });
     }) as typeof fetch;
     await worker.fetch(new Request("https://w.dev/items", {
-      method: "POST", headers: { origin: SITE, authorization: `Bearer ${PASS}`, "x-life": "riley" },
+      method: "POST", headers: { origin: SITE, authorization: `Bearer ${await issue("riley", PASS)}` },
       body: JSON.stringify({ zone: "America/New_York", items: [
         { key: "PLAN#2026-12-16", item: { kind: "plan", date: "2026-12-16", status: "ready", focus: "", quests: [
           { id: "q1", time: "09:00", title: "Write the cover letter", detail: "", area: "work", done: true, doneAt: "then" },
@@ -372,7 +402,7 @@ describe("Sunday evening", () => {
     expect(asked[0]).toContain("It's Sunday evening");
     expect(await weeks(env, sundayEvening + 60_000)).toEqual({ written: 0 });
 
-    const res = await worker.fetch(new Request("https://w.dev/items?since=0", { headers: { origin: SITE, authorization: `Bearer ${PASS}`, "x-life": "riley" } }), env);
+    const res = await worker.fetch(new Request("https://w.dev/items?since=0", { headers: { origin: SITE, authorization: `Bearer ${await issue("riley", PASS)}` } }), env);
     const { items } = (await res.json()) as { items: { kind: string; next?: string[] }[] };
     expect(items.find((i) => i.kind === "review")).toMatchObject({ next: ["Protect your mornings"], read: false });
     restore();

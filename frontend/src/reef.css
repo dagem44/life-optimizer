@@ -329,7 +329,7 @@ iframe.tall { aspect-ratio: 9 / 16; max-height: 70dvh; width: auto; margin: auto
 /* Everything above this rule is about him. Below it is somewhere else to go, which is a
    different kind of thing and should not sit in the same even rhythm as the rest. */
 main > section:has(> .doors) { margin-top: 0.5rem; padding-top: 2rem; border-top: 1px solid var(--line); }
-.becoming .statement { margin: 0; max-width: 22ch; font: 500 clamp(1.625rem, 6vw, 2.25rem)/1.22 var(--display); letter-spacing: -0.035em; text-wrap: pretty; }
+.becoming .statement { margin: 0; max-width: 22ch; font: 500 clamp(1.625rem, 6vw, 2.5rem)/1.2 var(--display); letter-spacing: -0.035em; text-wrap: pretty; }
 .becoming.blank { gap: 0.75rem; justify-items: start; }
 .becoming.blank p { max-width: 46ch; color: var(--muted); }
 /* The year as a line with today on it. No percentage: there is no honest way to say how

@@ -270,6 +270,9 @@ dialog::backdrop { background: rgb(6 14 22 / 0.6); }
 /* The question and the day count crowd each other on a narrow screen, so let them stack. */
 @media (width < 26rem) { .proof > .row.between { display: grid; gap: 0.125rem; } .proof > .row.between .muted { grid-row: 1; } }
 .signs { list-style: none; display: grid; gap: 0.5rem; padding: 0; margin: 0; }
+/* On a wide screen a row of three words across six hundred pixels reads as a stretched
+   phone. Two up uses the width and scans as what it is: a set of readings. */
+@media (width >= 48rem) { .signs { grid-template-columns: 1fr 1fr; } }
 .signs li { display: flex; gap: 0.75rem; align-items: baseline; padding: 0.625rem 0.75rem; border-radius: 0.75rem; background: rgb(255 255 255 / 0.04); }
 .sign-mark { flex: none; width: 1.25rem; text-align: center; font-weight: 700; font-size: 1.0625rem; color: var(--muted); }
 .signs li.toward .sign-mark { color: #5ff0d0; }

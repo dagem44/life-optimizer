@@ -413,3 +413,22 @@ test("reading a quest doesn't finish it; only the box does", async ({ page }) =>
   await tick.check();
   await expect(tick).toBeChecked();
 });
+
+test("the map's icon buttons say what they do", async ({ page }) => {
+  await createAccount(page);
+  await open(page, "world");
+  const dice = page.getByRole("button", { name: /Roll: pick a place/i });
+  await expect(dice).toBeVisible();
+
+  const tip = () => dice.evaluate((el) => {
+    const after = getComputedStyle(el, "::after");
+    return { text: after.content, shown: after.visibility };
+  });
+  // Nothing in the way until you ask for it.
+  expect((await tip()).shown).toBe("hidden");
+
+  await dice.hover();
+  await expect.poll(async () => (await tip()).shown, { timeout: 4000 }).toBe("visible");
+  // The words are the button's own accessible name, so the two can never drift apart.
+  expect((await tip()).text).toContain("Roll: pick a place for me");
+});

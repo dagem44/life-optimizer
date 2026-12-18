@@ -240,13 +240,13 @@ export function World({ active, focus, onFocused }: { active: boolean; focus: st
             <Icon name={section && isIcon(section.icon) ? section.icon : "wheel"} /> {section?.name ?? "All"}
           </button>
           <span className={day.world.visits.length ? "glass lit" : "lit"}>{day.world.visits.length > 0 && `${new Set(day.world.visits.map((v) => v.name)).size} lit`}</span>
-          <button className="glass round view-button" onClick={() => switchView(views[(views.indexOf(viewMode) + 1) % views.length]!)} aria-label={`Map view: ${viewNames[viewMode]}. Change it`}>{viewNames[viewMode]}</button>
-          <button className="glass round" onClick={roll} aria-label="Roll: pick a place for me"><Icon name="dice" /></button>
-          <button className="glass round" onClick={() => setOpen("drawer")} aria-label={`Drawer, ${world.drawer.length} missions`}><Icon name="drawer" /></button>
+          <button className="glass round view-button" data-tip="below" onClick={() => switchView(views[(views.indexOf(viewMode) + 1) % views.length]!)} aria-label={`Map view: ${viewNames[viewMode]}. Tap to change`}>{viewNames[viewMode]}</button>
+          <button className="glass round" data-tip="below" onClick={roll} aria-label="Roll: pick a place for me"><Icon name="dice" /></button>
+          <button className="glass round" data-tip="below" onClick={() => setOpen("drawer")} aria-label={`Drawer, ${world.drawer.length} missions`}><Icon name="drawer" /></button>
           <button className="glass round" onClick={() => {
             if (userPos.current) { city.current?.go(userPos.current, 15.5); }
             else { void locateMe(); }
-          }} aria-label={locating ? "Finding you…" : "Back to me"} disabled={locating}><Icon name="home" /></button>
+          }} data-tip="below" aria-label={locating ? "Finding you…" : "Back to me"} disabled={locating}><Icon name="home" /></button>
         </div>
       </div>
       <ol className="cards" ref={cards} aria-label="Missions on your map">

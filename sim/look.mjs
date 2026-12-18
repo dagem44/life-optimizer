@@ -53,7 +53,7 @@ for (const [size, viewport] of Object.entries(sizes)) {
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(1200);
 
-  for (const route of ["room", "world", "day", "you", "mentality", "reading"]) {
+  for (const route of ["room", "world", "day", "you", "mentality", "settings", "goals", "reading"]) {
     await page.evaluate((r) => void (location.hash = `#/${r}`), route);
     await page.waitForTimeout(route === "room" || route === "world" ? 2200 : 900);
     await page.screenshot({ path: `${OUT}/${size}-${route}.png` });

@@ -102,6 +102,9 @@ export function Push() {
   return (
     <fieldset className="push">
       <legend>How far should I push you?</legend>
+      {/* It reads as part of the section above it without this: a legend is quieter than
+          the headings around it, and the question alone doesn't say what it changes. */}
+      <p className="muted">How far the map sends you. Close to home keeps to what's nearest; wild will send you across the city.</p>
       <div className="chips">
         {(["Close to home", "A stretch", "Wild"] as const).map((name, i) => (
           <label key={name} className="chip"><input type="radio" name="push" checked={day.world.stretch === i} onChange={() => void save({ ...day.world, stretch: i as 0 | 1 | 2 })} /><span>{name}</span></label>

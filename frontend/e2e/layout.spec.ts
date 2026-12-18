@@ -101,3 +101,24 @@ test("a long section name does not push the World's controls off the edge", asyn
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
+
+test("the last thing on every page can be scrolled out from under the dock", async ({ page }) => {
+  await createAccount(page, "Reacher");
+  for (const route of ["day", "you", "mentality", "goals", "settings", "body", "food"]) {
+    await page.evaluate((r) => void (location.hash = `#/${r}`), route);
+    await page.waitForTimeout(700);
+    const got = await page.evaluate(async () => {
+      // Lenis owns the scrolling, so find what actually scrolls rather than assuming.
+      let scroller: HTMLElement | null = document.querySelector("main");
+      while (scroller && scroller.scrollHeight <= scroller.clientHeight + 4) scroller = scroller.parentElement;
+      const box = scroller ?? (document.scrollingElement as HTMLElement);
+      box.scrollTop = box.scrollHeight;
+      await new Promise((r) => setTimeout(r, 450));
+      const dock = document.querySelector(".dock")!.getBoundingClientRect();
+      const kids = [...document.querySelector("main")!.children].filter((e) => e.getBoundingClientRect().height > 2);
+      const last = kids.at(-1);
+      return last ? { bottom: last.getBoundingClientRect().bottom, dockTop: dock.top } : null;
+    });
+    if (got) expect.soft(got.bottom, `the end of ${route} should scroll clear of the dock`).toBeLessThanOrEqual(got.dockTop + 1);
+  }
+});

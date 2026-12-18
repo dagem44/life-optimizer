@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { practical, writeQuest } from "../../../shared/missions.ts";
 import { distanceLabel, metres, type Place } from "../../../shared/places.ts";
 import type { Mission, Section } from "../../../shared/schema.ts";
-import { PIN_LIMIT, slug, stage } from "../../../shared/world.ts";
+import { allSections, learnFromNo, PIN_LIMIT, slug, stage } from "../../../shared/world.ts";
 import type { NearbyEvent } from "../ai/bridge.ts";
 import { Focus } from "../components/Focus.tsx";
 import { Icon } from "../components/Icon.tsx";
@@ -61,10 +61,21 @@ function usePlaceFacts(osm: string | undefined) {
 export function MissionSheet({ mission: m, section, world, actions, onClose }: {
   mission: Mission; section: Section; world: WorldView; actions: MissionActions; onClose: () => void;
 }) {
-  const { day } = useDay();
+  const { day, save } = useDay();
+  const { say } = useShell();
   const [went, setWent] = useState(false);
   const [focus, setFocus] = useState(false);
   const [note, setNote] = useState("");
+  const [no, setNo] = useState(false);
+  const [why, setWhy] = useState("");
+  // Saying no is the cheapest, clearest thing he ever tells the app. It used to be thrown
+  // away: the mission went, nothing was learned, and the same sort came back next week.
+  const drop = (reason: string) => {
+    const { items, said } = learnFromNo(m, reason, allSections(day.sections), day.memory);
+    for (const item of items) void save(item);
+    say(said);
+    onClose();
+  };
   const at = stage(m, day.date);
   const pins = day.missions.filter((x) => x.pinned && x.state === "open").length;
   const then = (action: () => void) => () => (action(), onClose());
@@ -112,7 +123,24 @@ export function MissionSheet({ mission: m, section, world, actions, onClose }: {
         <div className="actions small">
           <button className="link" onClick={() => actions.pin(m)} disabled={!m.pinned && pins >= PIN_LIMIT}>{m.pinned ? "Unpin" : pins >= PIN_LIMIT ? "3 pinned already" : "Keep on map"}</button>
           <button className="link" onClick={then(() => actions.notNow(m))}>Not now</button>
-          <button className="link" onClick={then(() => actions.notMe(m))}>Not me</button>
+          <button className="link" onClick={() => setNo(true)}>Not me</button>
+        </div>
+      )}
+      {no && (
+        <div className="not-me">
+          <p>What’s off about it?</p>
+          <div className="actions">
+            <button className="quiet" onClick={() => drop("not my kind of place")}>Not my kind of place</button>
+            <button className="quiet" onClick={() => drop("not what I’m about")}>Not what I’m about</button>
+            <button className="quiet" onClick={() => drop("too far")}>Too far</button>
+          </div>
+          <form className="stack" onSubmit={(e) => { e.preventDefault(); drop(why); }}>
+            <label>Or put it your way<input value={why} maxLength={140} onChange={(e) => setWhy(e.target.value)} placeholder="I don’t drink" /></label>
+            <div className="actions">
+              <button className="primary">Drop it, and remember why</button>
+              <button type="button" className="link" onClick={() => drop("")}>Just drop it</button>
+            </div>
+          </form>
         </div>
       )}
     </Sheet>

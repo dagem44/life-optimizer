@@ -56,7 +56,6 @@ export function useMissionActions() {
       plan: (m: Mission, date: string) => change(m, { plannedFor: date, touched: day.date }, date === day.date ? "Added to today." : "Added to tomorrow."),
       pin: (m: Mission) => change(m, { pinned: !m.pinned, touched: day.date }),
       notNow: (m: Mission) => change(m, { state: "drawer", pinned: false, plannedFor: undefined, touched: day.date }, "In the drawer. I'll ask again in a month."),
-      notMe: (m: Mission) => change(m, { state: "never", pinned: false }, "Got it, that's not you."),
       bringBack: (m: Mission) => change(m, { state: "open", touched: day.date }, "Back on your map."),
     };
   }, [day, save, say]);

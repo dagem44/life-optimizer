@@ -313,3 +313,8 @@ iframe.tall { aspect-ratio: 9 / 16; max-height: 70dvh; width: auto; margin: auto
   .read-rest div { grid-template-columns: minmax(0, 1fr); }
   .read-main p { font-size: 1.1875rem; }
 }
+
+/* After he says a suggestion isn't him. Set apart, because it's a different question
+   from the ones above it: not what to do, but what was wrong. */
+.not-me { margin-top: 0.75rem; padding-top: 0.875rem; border-top: 1px solid var(--line); display: grid; gap: 0.625rem; }
+.not-me > p { margin: 0; font-weight: 600; }

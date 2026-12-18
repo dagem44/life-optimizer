@@ -2,7 +2,7 @@
 // what tonight's conversation is about. No AI in here, so all of it can be tested.
 import { addDays, daysBetween } from "./logic.ts";
 import { metres, type Place } from "./places.ts";
-import type { Insight, Mission, Person, PlaceType, Section, World } from "./schema.ts";
+import type { Insight, Item, Memory, Mission, Person, PlaceType, Section, World } from "./schema.ts";
 
 export const FADE_DAYS = 30;
 export const DRAWER_DAYS = 60;
@@ -296,4 +296,51 @@ export function orbit(p: Person, today: string): number {
   // (helping someone pack, emergency support) counts even without many hours.
   const closenessBonus = p.closeness === "deep" ? 2 : p.closeness === "medium" ? 0.5 : 0;
   return Math.max(0, 1 - (weighted + closenessBonus) / 10);
+}
+
+/**
+ * What to take from him saying a suggestion isn't him.
+ *
+ * Until now "Not me" dropped the one mission and learned nothing, so the next suggestion
+ * of the same kind came straight back and he had to say it again. A refusal is the
+ * cheapest, clearest thing he ever tells the app, and it was being thrown away.
+ *
+ * Returns the things to save. Pure, so what it concludes can be checked without a browser.
+ */
+export function learnFromNo(
+  mission: Mission,
+  reason: string,
+  sections: Section[],
+  memory: Memory,
+): { items: Item[]; said: string } {
+  const items: Item[] = [{ ...mission, state: "never", pinned: false }];
+  const why = reason.trim().slice(0, 140);
+  if (!why) return { items, said: "Got it, that's not you." };
+
+  const learned: string[] = [];
+  // "Not my kind of place" is about the place, so it belongs to that part of the map,
+  // where it will push the same sort of place down next time.
+  const section = sections.find((s) => s.id === mission.section);
+  const word = placeWord(mission);
+  if (section && word && !section.avoid.includes(word) && section.avoid.length < 8) {
+    items.push({ ...section, avoid: [...section.avoid, word] });
+    learned.push(`fewer ${word} in ${section.name}`);
+  }
+
+  // His own words go in the note it carries into every conversation, so a refusal
+  // reaches the chat too and not only the map.
+  const line = `Turned down ${mission.title.toLowerCase()}: ${why}`;
+  const before = memory.core.avoid.trim();
+  if (!before.toLowerCase().includes(why.toLowerCase())) {
+    const next = (before ? `${before} ${line}.` : `${line}.`).slice(-600).replace(/^\S*\s/, (m) => (before.length > 540 ? "" : m));
+    items.push({ ...memory, core: { ...memory.core, avoid: next.trim() }, updatedAt: new Date().toISOString() });
+    learned.push("I'll remember why");
+  }
+  return { items, said: learned.length ? `Got it. ${learned.join(", and ")}.` : "Got it, that's not you." };
+}
+
+/** The word worth avoiding, from what the map itself called the place. */
+function placeWord(mission: Mission): string | null {
+  const detail = (mission.place?.type ?? mission.wants ?? "").trim().toLowerCase();
+  return detail && detail.length > 2 ? detail : null;
 }

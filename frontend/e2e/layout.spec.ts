@@ -81,3 +81,23 @@ test("words people type in the address bar land where they mean", async ({ page 
     await expect(visible.first(), `#/${typed} should not land on the Room`).toHaveText(shows);
   }
 });
+
+test("a long section name does not push the World's controls off the edge", async ({ page }) => {
+  await createAccount(page, "Wide");
+  await open(page, "world", "World");
+  const tools = page.locator(".world-tools").first();
+  await expect(tools).toBeVisible();
+  // The map needs the network; the controls do not, and they are what this is about.
+  await page.evaluate(() => {
+    const label = document.querySelector(".wheel-button span");
+    if (label) label.textContent = "Faith, community and somewhere quiet to read";
+  });
+  const width = await page.evaluate(() => innerWidth);
+  for (const el of await page.locator(".world-top *").all()) {
+    const box = await el.boundingBox();
+    if (!box || box.width < 2) continue;
+    expect.soft(box.x + box.width, "nothing should run off the right").toBeLessThanOrEqual(width + 1);
+    expect.soft(box.x, "nothing should run off the left").toBeGreaterThanOrEqual(-1);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});

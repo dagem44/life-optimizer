@@ -86,3 +86,16 @@ happens at all until your app has synced once, which is how the server learns yo
 timezone.
 
 Retiring means a drawer you can pull back from. Anything you pinned is never touched.
+
+## What's on this week
+
+One morning a week the server searches the web for things that are actually true near
+you in the next few days: a free museum evening, something on at a venue, somewhere
+hiring. They land on your map with the page they came from, so you can check any of them.
+
+This one needs **web search turned on in your Anthropic Console**, and each search costs
+a little on top of the tokens. Until you turn it on the call simply fails and nothing is
+written, which is the right outcome for something you haven't asked to pay for.
+
+It only runs once your map has a home address, since otherwise it would be searching a
+city it guessed.

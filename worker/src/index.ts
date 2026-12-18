@@ -4,8 +4,9 @@
 // Nothing anyone writes is ever logged.
 import { Life, soundKey } from "./life.ts";
 import { itemKey } from "../../shared/logic.ts";
+import { findsPrompt, readFinds } from "../../shared/finds.ts";
 import { nightPrompt, nightSchema, picture, readNight, readWeek, week, weekPrompt, weekSchema, worthReviewing, worthThinking, type Answer } from "../../shared/night.ts";
-import type { Item, Mission, Section } from "../../shared/schema.ts";
+import type { Item, Memory, Mission, Section, World } from "../../shared/schema.ts";
 import { TOOLS } from "../../shared/tools.ts";
 import { gather, stale, type Gathered } from "./events.ts";
 import { tell, type Listener } from "./push.ts";
@@ -112,7 +113,7 @@ export default {
   async scheduled(_event: unknown, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
     // Nudges first: a slow events fetch must never cost him his morning.
     // Nudges first, then the night, then the events: each must not delay the one before.
-    ctx.waitUntil(rounds(env).then(() => nights(env)).then(() => weeks(env)).then(() => refreshEvents(env)));
+    ctx.waitUntil(rounds(env).then(() => nights(env)).then(() => weeks(env)).then(() => finds(env)).then(() => refreshEvents(env)));
   },
 
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -350,4 +351,60 @@ export async function weeks(env: Env, now = Date.now(), hour = 18): Promise<{ wr
     written++;
   }
   return { written };
+}
+
+/**
+ * Once a week, what's actually on near him. This is the only place the server searches
+ * the web, and it costs a little more than an ordinary call, so it runs on one morning
+ * rather than every night. It stays off entirely until web search is turned on in his
+ * Console: without that the call fails and nothing is written, which is the right
+ * outcome for a feature nobody has asked to pay for.
+ */
+export async function finds(env: Env, now = Date.now(), hour = 7): Promise<{ found: number }> {
+  const { everyone } = (await (await roster(env).fetch("https://life/everyone")).json()) as { everyone: string[] };
+  let found = 0;
+  for (const who of everyone) {
+    const life = env.LIFE.get(env.LIFE.idFromName(who));
+    const due = (await (await life.fetch(`https://life/looking?now=${now}&hour=${hour}`)).json()) as { due: boolean; date?: string; items?: Item[] };
+    if (!due.due || !due.date) continue;
+    await life.fetch("https://life/looked", { method: "POST", body: JSON.stringify({ date: due.date }) });
+
+    const items = due.items ?? [];
+    const world = items.find((i): i is World => (i as { kind?: string }).kind === "world");
+    const where = world?.base?.label;
+    // Without somewhere to look, a search would invent a city for him.
+    if (!where) continue;
+    const memory = items.find((i): i is Memory => (i as { kind?: string }).kind === "memory");
+    const looking = {
+      date: due.date, where,
+      notes: memory?.core ?? { about: "", people: "", now: "", style: "", avoid: "" },
+      sections: items.filter((i): i is Section => (i as { kind?: string }).kind === "section" && !(i as Section).hidden)
+        .map((s) => ({ id: s.id, name: s.name, intent: s.intent })),
+      already: items.filter((i): i is Mission => (i as { kind?: string }).kind === "mission").map((m) => m.title).slice(0, 40),
+    };
+    const said = await search(env, findsPrompt(looking));
+    if (!said) continue;
+    const write = readFinds(said, looking, due.date);
+    if (!write.length) continue;
+    await life.fetch("https://life/push", { method: "POST", body: JSON.stringify({ items: write.map((item) => ({ key: itemKey(item), item })) }) });
+    found += write.length;
+  }
+  return { found };
+}
+
+/** One call with the web behind it. Returns the words, or nothing if it didn't work. */
+async function search(env: Env, say: string): Promise<string | null> {
+  const res = await fetch(env.API_URL ?? "https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({
+      model: env.DEEP_MODEL,
+      max_tokens: 3000,
+      messages: [{ role: "user", content: say }],
+      tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 4 }],
+    }),
+  }).catch(() => null);
+  if (!res?.ok) return null;
+  const body = (await res.json().catch(() => null)) as { content?: { type?: string; text?: string }[] } | null;
+  return body?.content?.filter((c) => c.type === "text").map((c) => c.text).join("\n") || null;
 }

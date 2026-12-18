@@ -140,6 +140,23 @@ export class Life {
       const all = await this.storage.list<Kept>({ prefix: ITEM });
       return Response.json({ due: true, date: when.date, items: [...all.values()].map((k) => k.item) });
     }
+    // One morning a week, what's actually on near him.
+    if (url.pathname === "/looking") {
+      const now = Number(url.searchParams.get("now")) || Date.now();
+      const hour = Number(url.searchParams.get("hour") ?? 7);
+      const when = localNow(await this.storage.get<string>("zone"), now);
+      if (!when || when.hour !== hour) return Response.json({ due: false });
+      const last = await this.storage.get<string>("looked");
+      // Weekly, not daily: searching the web costs more than thinking does.
+      if (last && (Date.parse(when.date) - Date.parse(last)) / 86_400_000 < 7) return Response.json({ due: false });
+      const all = await this.storage.list<Kept>({ prefix: ITEM });
+      return Response.json({ due: true, date: when.date, items: [...all.values()].map((k) => k.item) });
+    }
+    if (url.pathname === "/looked") {
+      if (typeof body?.date === "string") await this.storage.put("looked", body.date);
+      return Response.json({ ok: true });
+    }
+
     // Sunday evening, while he's out living it rather than reading about it.
     if (url.pathname === "/sunday") {
       const now = Number(url.searchParams.get("now")) || Date.now();

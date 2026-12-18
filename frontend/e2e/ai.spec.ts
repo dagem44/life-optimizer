@@ -42,14 +42,13 @@ test("SQ: asks who he is once, remembers, and doesn't ask again", async ({ page 
 test("each brain tier answers, and the choice is kept", async ({ page }) => {
   await createAccount(page);
   await page.keyboard.press("/");
-  for (const name of ["Fast", "Smart"]) {
-    await page.getByRole("group", { name: "Brain" }).getByRole("button", { name }).click();
-    expect((await tell(page, name === "Fast" ? "I keep putting off my job applications" : "why do I do that when I want the job")).length).toBeGreaterThan(15);
-  }
+  await page.getByRole("group", { name: "Brain" }).getByRole("button", { name: "On this Mac" }).click();
+  expect((await tell(page, "I keep putting off my job applications")).length).toBeGreaterThan(15);
+  expect((await tell(page, "why do I do that when I want the job")).length).toBeGreaterThan(15);
   await page.reload();
   await open(page, "day");
   await page.keyboard.press("/");
-  await expect(page.getByRole("button", { name: "Smart" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "On this Mac" })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Cloud" }).click();
   await expect(page.locator(".talk-head")).toContainText(/Needs a key|cloud service/);
 });

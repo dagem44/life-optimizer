@@ -268,7 +268,10 @@ test.describe("talk without a model", () => {
     await expect(page.getByText(/Simple brain/)).toBeVisible({ timeout: 20_000 });
     await page.getByLabel("Say something").fill("I helped SQ pack for his move today. He's my cousin.");
     await page.getByRole("button", { name: "Send" }).click();
-    await expect(page.locator(".line.ai")).toHaveCount(1, { timeout: 20_000 });
+    // Not a fixed count: after six the app opens the conversation itself, so there's
+    // already a line on screen before he says anything.
+    await expect(page.locator(".line.ai").last()).toBeVisible({ timeout: 20_000 });
+    await expect.poll(async () => page.locator(".line.ai").count(), { timeout: 20_000 }).toBeGreaterThanOrEqual(1);
     await page.reload();
     await open(page, "you", "Riley");
     await expect(page.getByText("SQ").first()).toBeVisible();
@@ -281,7 +284,10 @@ test.describe("talk without a model", () => {
     await page.getByRole("button", { name: "On the record" }).click();
     await page.getByLabel("Say something").fill("My friend Zebulon told me a secret.");
     await page.getByRole("button", { name: "Send" }).click();
-    await expect(page.locator(".line.ai")).toHaveCount(1, { timeout: 20_000 });
+    // Not a fixed count: after six the app opens the conversation itself, so there's
+    // already a line on screen before he says anything.
+    await expect(page.locator(".line.ai").last()).toBeVisible({ timeout: 20_000 });
+    await expect.poll(async () => page.locator(".line.ai").count(), { timeout: 20_000 }).toBeGreaterThanOrEqual(1);
     expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("Zebulon");
   });
   test("a crisis gets a person's number, not a game", async ({ page }) => {

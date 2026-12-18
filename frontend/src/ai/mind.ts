@@ -20,7 +20,7 @@ type Message = Talk["messages"][number];
 const privateNames = (day: DayState) => [day.profile?.name ?? "", ...day.people.map((p) => p.name)];
 
 /** Looks things up when the message needs facts. Returns what it searched for, so it can be shown. */
-async function lookUp(text: string, day: DayState, onSearch: (what: string) => void, signal: AbortSignal, tier: Tier = "fast"): Promise<{ searched?: string; sources: Source[] }> {
+async function lookUp(text: string, day: DayState, onSearch: (what: string) => void, signal: AbortSignal, tier: Tier = "local"): Promise<{ searched?: string; sources: Source[] }> {
   const link = /https?:\/\/[^\s<>"]+/.exec(text)?.[0];
   if (link) {
     onSearch(new URL(link).hostname);
@@ -90,13 +90,15 @@ export async function reply(
   const finish = (t: string) => keepPromises(unparroted(oneQuestion(t), last, instead), unknown, placed);
   const known = [...history.filter((m) => m.role === "me").map((m) => m.text), ...people.map((p) => `${p.name} ${p.intro ?? ""} ${p.goingOn.map((g) => g.text).join(" ")}`), ...memory.facts.map((f) => `${f.subject} ${f.object}`), ...sources.map((s) => s.text), day.profile?.name ?? ""];
   const rate = (t: string) => rateReply(t, last, earlier, known);
-  // Only a plain Fast reply can be shown as it is written. The rest are checked first.
+  // Only a plain local reply can be shown as it is written. The rest are checked first.
   const quiet = () => on.text("");
-  const show = searched || tier === "smart" ? quiet : (t: string) => on.text(oneQuestion(t));
+  const show = searched ? quiet : (t: string) => on.text(oneQuestion(t));
   let text = finish(await streamReply(messages, show, signal, tier));
-  // Small models have good days and bad days within one minute. Smart writes a few and keeps the best;
-  // Fast only tries again when the first one is clearly off.
-  const tries = sources.length ? 0 : tier === "smart" ? 3 : tier === "fast" && rate(text) < 9 ? 3 : 0;
+  // Small models have good days and bad days within the same minute.
+  // One draft, and another go only when the first is poor. "Smart" always wrote four
+  // and graded them, which on a 4B model bought a little and cost the wait that made
+  // people think the app was broken.
+  const tries = sources.length || rate(text) >= 9 ? 0 : 3;
   for (let i = 0; i < tries && rate(text) < 11.4; i++) {
     const other = finish(await streamReply(messages, quiet, signal, tier));
     if (rate(other) > rate(text)) text = other;

@@ -16,7 +16,7 @@ export interface AiStatus {
   cloudReady: boolean;
   running: boolean;
   model: string;
-  /** What Smart really runs on. The same model as Fast when this computer can't hold a bigger one. */
+  /** Kept because the dev server still reports it. There is one local model, and this is it. */
   smartModel: string;
   cloudModel: string;
   search: "full" | "basic";
@@ -26,7 +26,8 @@ export interface AiStatus {
   onlyClaude?: boolean;
 }
 /** How much thinking goes into a reply. "basic" has no model at all, see shared/basic.ts. */
-export type Tier = "basic" | "fast" | "smart" | "cloud";
+/** "local" is the model on his own machine. Fast and Smart were two names for it. */
+export type Tier = "basic" | "local" | "cloud";
 
 /**
  * On the hosted site there is no bridge. If he asks for it, the page talks to Ollama on the
@@ -99,7 +100,7 @@ export async function serverCall(path: string, init: RequestInit, who: string, w
 
 const serverFor = (tier: Tier): Server | null => (tier === "cloud" ? server() : null);
 /** Which brain writes something he didn't pick a brain for, like a quest. */
-export const tierFor = (s: AiStatus, local: "fast" | "smart"): Tier => (s.onlyClaude ? "cloud" : local);
+export const tierFor = (s: AiStatus): Tier => (s.onlyClaude ? "cloud" : "local");
 
 export async function aiStatus(): Promise<AiStatus | null> {
   const s = server();
@@ -142,7 +143,7 @@ export async function campusEvents(): Promise<NearbyEvent[]> {
 }
 
 /** Loads the model into memory so the first reply doesn't wait for it. */
-export const wakeModel = () => chatRequest({ messages: [], model: "fast" }).catch(() => undefined);
+export const wakeModel = () => chatRequest({ messages: [], model: "local" }).catch(() => undefined);
 
 /** `deep` asks for the stronger model, where there is one. */
 function chatRequest(body: { messages: TurnMessage[]; format?: unknown; stream?: boolean; model: Tier; deep?: boolean; tools?: boolean }, signal?: AbortSignal): Promise<Response> {
@@ -157,7 +158,7 @@ function chatRequest(body: { messages: TurnMessage[]; format?: unknown; stream?:
 }
 
 /** Structured answer: the schema limits what the model can write. */
-export async function askJson(messages: ModelMessage[], format: unknown, signal?: AbortSignal, model: Tier = "smart", deep = false): Promise<string> {
+export async function askJson(messages: ModelMessage[], format: unknown, signal?: AbortSignal, model: Tier = "local", deep = false): Promise<string> {
   const res = await chatRequest({ messages, format, model, deep }, signal);
   if (!res.ok) throw new Error("The AI didn't answer");
   const data = (await res.json()) as { message?: { content: string }; choices?: { message?: { content?: string } }[]; content?: { type: string; text?: string }[] };
@@ -165,7 +166,7 @@ export async function askJson(messages: ModelMessage[], format: unknown, signal?
   return data.message?.content ?? data.choices?.[0]?.message?.content ?? data.content?.filter((c) => c.type === "text").map((c) => c.text ?? "").join("") ?? "";
 }
 
-export async function streamReply(messages: ModelMessage[], onText: (soFar: string) => void, signal: AbortSignal, model: Tier = "fast", deep = false): Promise<string> {
+export async function streamReply(messages: ModelMessage[], onText: (soFar: string) => void, signal: AbortSignal, model: Tier = "local", deep = false): Promise<string> {
   const res = await chatRequest({ messages, stream: true, model, deep }, signal);
   if (!res.ok || !res.body) {
     const why = await res.json().then((d: { message?: string }) => d.message, () => undefined);

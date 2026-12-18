@@ -15,7 +15,7 @@ type Message = TalkRecord["messages"][number];
 interface Found { after: number; topics: { name: string; remove: () => void }[]; missions: Mission[]; people: string[] }
 
 const TIER_KEY = "life-optimizer:brain";
-const tiers = [["fast", "Fast"], ["smart", "Smart"], ["cloud", "Cloud"]] as const;
+const tiers = [["local", "On this Mac"], ["cloud", "Cloud"]] as const;
 
 const isEvening = () => { const h = new Date().getHours(); return h >= 18 || h < 4; };
 
@@ -32,7 +32,11 @@ export function Talk({ request, onClose }: { request: TalkRequest | null; onClos
   const [found, setFound] = useState<Found[]>([]);
   const [problem, setProblem] = useState("");
   const [crisis, setCrisis] = useState(false);
-  const [choice, setChoice] = useState<Exclude<Tier, "basic">>(() => (localStorage.getItem(TIER_KEY) as Exclude<Tier, "basic"> | null) ?? "fast");
+  // Fast and Smart were one model under two names. Anyone who picked either gets the one.
+  const [choice, setChoice] = useState<Exclude<Tier, "basic">>(() => {
+    const saved = localStorage.getItem(TIER_KEY);
+    return saved === "cloud" ? "cloud" : "local";
+  });
   const latest = useRef({ day, save });
   latest.current = { day, save };
   const job = useRef<AbortController | null>(null);
@@ -45,7 +49,7 @@ export function Talk({ request, onClose }: { request: TalkRequest | null; onClos
 
   // With no model in reach, a small set of rules answers, and the screen says so.
   const connected = status !== "checking" && status !== null && status.ready;
-  const tier: Tier = choice === "cloud" && status !== "checking" && status?.cloudReady ? "cloud" : connected && status.onlyClaude ? "cloud" : !connected ? "basic" : choice === "cloud" ? "fast" : choice;
+  const tier: Tier = choice === "cloud" && status !== "checking" && status?.cloudReady ? "cloud" : connected && status.onlyClaude ? "cloud" : !connected ? "basic" : choice === "cloud" ? "local" : choice;
 
   const check = useCallback(() => {
     setStatus("checking");
@@ -181,9 +185,11 @@ export function Talk({ request, onClose }: { request: TalkRequest | null; onClos
             ))}
         </div>
         {connected && !status.onlyClaude && <p className="tier-note">{
-          choice === "smart" ? (status.smartModel === status.model ? "Thinks twice before answering. A little slower." : "Runs the bigger model. Slower, deeper.")
-            : choice === "cloud" ? (status.claude ? "Claude, through your own server." : status.cloudReady ? "Your messages go to the cloud service you set up." : "Needs a key in frontend/.env.local. Using Fast until then.")
-            : "Quick replies, all on this Mac."
+          choice === "cloud"
+            ? (status.claude ? "Claude, through your own server. It can change things, not just talk about them."
+              : status.cloudReady ? "Your messages go to the cloud service you set up."
+              : "Needs a key in frontend/.env.local. Running on this Mac until then.")
+            : "A small model on your own machine. Free and private, and it stays on this Mac. No tools and no memory of its own."
         }</p>}
       </div>
 
